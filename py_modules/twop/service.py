@@ -21,6 +21,7 @@ class Service:
         self.attachment = None
         await self.rec.finish()
         await self.agent.cancel()
+        await self.agent.accounts.close()
 
     async def request(self, req):
         try:
@@ -33,7 +34,18 @@ class Service:
         op, a = req["op"], self.agent
         game = game_context(req.get("game"))
         extra = {}
-        if op == "settings":
+        if isinstance(op, str) and op.startswith("chatgpt_"):
+            if a.busy:
+                raise ValueError("请先停止当前任务")
+            previous = a.scope
+            await a.accounts.command(op[8:], req.get("account"))
+            if a.accounts.action and a.config["provider"] == "ChatGPT":
+                def sync_history(_):
+                    if previous != a.scope:
+                        a.restore()
+                        self.attachment = None
+                a.accounts.task.add_done_callback(sync_history)
+        elif op == "settings":
             a.configure(req)
             self.attachment = None
         elif op == "select":

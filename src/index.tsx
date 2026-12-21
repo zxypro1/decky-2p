@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addEventListener, definePlugin, removeEventListener, toaster, useQuickAccessVisible } from "@decky/api";
 import { Focusable } from "@decky/ui";
-import { art, currentGame, phases, rpc } from "./api";
+import { art, currentGame, openBrowser, phases, rpc } from "./api";
 import type { Attachment, Branch, Command, Message, Mode, Phase, State } from "./api";
 import { Button, Entry, Row, Settings } from "./controls";
 import { style } from "./style";
@@ -49,6 +49,16 @@ function Panel() {
   const sequence = useRef(0);
   const recordingRef = useRef(false);
   const mode = state?.mode;
+  const accountAction = state?.chatgpt?.action;
+  const accountFocus = state?.chatgpt?.focus;
+  useEffect(() => {
+    if (accountFocus != null) setPage("settings");
+  }, [accountFocus]);
+  useEffect(() => {
+    if (!visible || !accountAction) return;
+    const timer = setInterval(() => void refresh(), 750);
+    return () => clearInterval(timer);
+  }, [visible, accountAction]);
   const approval = state?.pending;
   const main = page === "main" || !!approval;
   const showing = main && visible && !!state;
@@ -130,6 +140,8 @@ function Panel() {
         return;
       }
       setState(result.state);
+      if (req.op === "chatgpt_login" && !openBrowser(result.state.chatgpt.link))
+        setError("无法启动浏览器，请在本机打开下方临时链接");
       setOffset(0);
       if (result.attachment) { attach(result.attachment); setPage("main"); }
       if (["send", "select", "settings", "check", "queue", "steer"].includes(req.op)) latest();
@@ -156,7 +168,10 @@ function Panel() {
   if (!state) return <div className="twoP"><style>{style}</style>
     {error || "正在连接 2P…"}<Button click={() => void refresh()}>重试</Button></div>;
   const profile = state.profiles[state.provider];
-  const ready = (profile.hasKey || state.provider === "Compatible") && (mode === "chat" || !!state.workspace);
+  const plan = state.provider === "ChatGPT";
+  const connected = plan && state.chatgpt.accounts.some(a => a.id === state.chatgpt.active && a.allowed &&
+    a.models.some(m => m.id === profile.model));
+  const ready = (connected || profile.hasKey || state.provider === "Compatible") && (mode === "chat" || !!state.workspace);
   const locked = state.busy || recording || !!working;
   const switchTo = (next: Mode) => { if (!locked && mode !== next) void run({ op: "settings", mode: next }); };
   function send(op = "send") {
@@ -167,7 +182,12 @@ function Panel() {
   }
   const voice = () => void run({ op: recording ? "transcribe" : "record" });
   const capture = () => void run({ op: "capture" });
-  const back = () => { setPage("main"); setError(""); };
+  const back = () => {
+    if (accountAction) return;
+    if (accountFocus != null) void run({op: "chatgpt_dismiss"});
+    setPage("main");
+    setError("");
+  };
   const expand = () => { setZoom(false); setExpanded(!expanded); };
   const menu = () => { setZoom(false); setPage("menu"); };
   const canExpand = !recording && !working && !approval;
@@ -208,7 +228,8 @@ function Panel() {
         {!expanded && <Button tone="quiet" disabled={locked} click={menu}>更多</Button>}
       </Row></div>}
     </div>
-    {(error || state.error) && <div className="warn">{error || state.error}</div>}
+    {(error || (main && state.error)) && <div className="warn">{error || state.error}</div>}
+    {main && plan && state.error.includes("429") && <Button tone="active" click={() => openBrowser()}>管理 ChatGPT 用量</Button>}
     {working && <small>{working === "transcribe" ? "正在转写…" : "处理中…"}</small>}
     {approval ? <>
       <div className="title">{approval.name} · {approval.path}</div>
@@ -220,7 +241,8 @@ function Panel() {
       <Button tone="subtle" click={() => run({op: "abort"})}>停止任务</Button>
     </> : page === "menu" ? <>
       <div className="pad">
-        <div>{state.provider} · {profile.model}</div>
+        <div>{plan ? "ChatGPT 订阅" : state.provider} · {profile.model}</div>
+        {plan && <Button tone="subtle" click={() => openBrowser()}>管理 ChatGPT 用量</Button>}
         <div className="sub">L2 / R2 翻页 · R3 展开对话 · ☰ 发送</div>
       </div>
       <Row><Button click={back}>返回</Button><Button click={() => run({op: "select"})}>新对话</Button></Row>
@@ -278,6 +300,7 @@ function Panel() {
           <Row><Button click={() => run({op:"discard"})}>B 丢弃</Button>
             <Button click={voice} tone="active">Y 转写</Button></Row>
         </> : <>
+          {connected && <Button tone="usage" click={() => openBrowser()}>使用 ChatGPT 订阅 · 管理用量 ↗</Button>}
           <Entry value={text} change={edit} hint={state.busy ? "补充要求…" : "输入消息…"} />
           {!state.busy ?
             <Row><Button click={capture} disabled={!game || !!working}>{shot ? "X 重截" : "X 截图"}</Button>

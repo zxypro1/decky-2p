@@ -29,6 +29,18 @@ globalThis.window = {
           return async req => {
             commands.push(req);
             const extra = {};
+            if (state.chatgpt) {
+              if (req.op === "chatgpt_login") Object.assign(state.chatgpt, {
+                link:"http://127.0.0.1:1455/start/demo_1", action:"login", focus:"",
+              });
+              if (req.op === "chatgpt_cancel") Object.assign(state.chatgpt, {action:"", link:""});
+              if (req.op === "chatgpt_welcome") state.chatgpt.welcome = false;
+              if (req.op === "settings" && req.provider === "ChatGPT") {
+                state.provider = req.provider;
+                state.profiles.ChatGPT.model = req.model;
+                Object.assign(state.chatgpt, {active:req.account, focus:null});
+              }
+            }
             if (req.op === "settings" && req.mode) state.mode = req.mode;
             if (req.op === "capture") extra.attachment = {id:"shot", game:"42", src:"data:image/png;base64,ABC"};
             if (req.op === "transcribe") extra.draft = "testing";
@@ -185,4 +197,64 @@ test("resizing follows the bottom without pulling readers out of older messages"
   const jump = view.root.findAllByType("button").find(b => b.children.includes("回到最新 ↓"));
   await act(async () => jump.props.onClick());
   assert.equal(box.scrollTop, 1000);
+});
+
+test("ChatGPT browser handoff, remount, model selection and logout confirmation", async t => {
+  const before = structuredClone(state);
+  const opened = [];
+  window.SteamClient = { WebChat: {OpenURLInClient(url, pid, external) { opened.push([url,pid,external]); }} };
+  state.provider = "OpenAI";
+  state.mode = "chat";
+  state.profiles = {ChatGPT: {model:"", hasKey:false, base:""}, OpenAI:{model:"mock",hasKey:false,base:""}};
+  state.chatgpt = {action:"",link:"",notice:"",welcome:false,focus:null,accounts:[]};
+  const plugin = (await import("../dist/index.js")).default();
+  let view;
+  const mount = async () => act(async () => { view = renderer.create(plugin.content); });
+  const button = name => view.root.findAllByType("button").find(x => x.children.join("") === name);
+  const click = async name => act(async () => {
+    assert(button(name),name);
+    assert(!button(name).props.disabled);
+    await button(name).props.onClick();
+  });
+  t.after(async () => {
+    await act(async () => view.unmount());
+    plugin.onDismount();
+    delete window.SteamClient;
+    delete state.chatgpt;
+    Object.assign(state,before);
+  });
+  await mount();
+  await click("设置模型和项目");
+  assert(button("保存").props.disabled);
+  assert(!view.root.findAllByType("entry").some(e=>e.props.bIsPassword));
+  await click("改用 OpenAI API Key");
+  assert(view.root.findAllByType("entry").some(e=>e.props.bIsPassword));
+  await click("使用 ChatGPT 订阅");
+  await click("使用 ChatGPT 继续");
+  assert.deepEqual(opened[0], ["http://127.0.0.1:1455/start/demo_1",0,true]);
+  await click("取消登录");
+  await click("使用 ChatGPT 继续");
+  await act(async () => view.unmount());
+  state.chatgpt = {action:"", focus:"acct", link:"", welcome:true, accounts:[
+    {id:"acct", label:"1", allowed:true, signed:true, models:[{id:"a",name:"First"},{id:"b",name:"Second"}]},
+  ]};
+  await mount();
+  await click("知道了");
+  const next = view.root.findAllByType("button").filter(b=>b.children.includes("›")).at(-1);
+  await act(async () => next.props.onClick());
+  await click("保存");
+  const command = commands.at(-1);
+  assert.equal(command.account,"acct");
+  assert.equal(command.model,"b");
+  assert.equal(command.provider,"ChatGPT");
+  assert(!("key" in command));
+  assert(!button("设置模型和项目"));
+  await click("使用 ChatGPT 订阅 · 管理用量 ↗");
+  assert.equal(opened.at(-1)[0],"https://chatgpt.com/settings/usage");
+  await click("更多");
+  await click("设置");
+  await click("退出账号");
+  assert.notEqual(commands.at(-1).op,"chatgpt_logout");
+  await click("确认退出");
+  assert.equal(commands.at(-1).op,"chatgpt_logout");
 });

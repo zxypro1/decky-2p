@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from . import providers, resources, tools
 from .journal import Journal, save
+from .chatgpt import Accounts, permitted
 
 SYSTEM = """You are 2P, a teammate on Steam Deck. Answer in the user's language.
 Use short paragraphs for a narrow sidebar. The running game can be unrelated to the question.
@@ -33,6 +34,7 @@ class Agent:
     def __init__(self, home, directory, notify=None, complete=providers.complete):
         self.home = Path(home).resolve()
         self.journal = Journal(directory)
+        self.accounts = Accounts(self.journal.directory)
         self.file = self.journal.directory / "config.json"
         self.config = dict(provider="OpenAI", mode="chat", workspace="", profiles={}, heads={}, effort="")
         if self.file.exists():
@@ -50,15 +52,18 @@ class Agent:
         provider = self.config["provider"]
         cfg = dict(dict(model=providers.MODELS[provider], provider=provider, key="", base=""),
                     **self.config["profiles"].get(provider, {}), effort=self.config["effort"])
-        if self.session_key:
+        if self.session_key and provider != "ChatGPT":
             cfg["key"] = self.session_key
         return cfg
 
     @property
     def scope(self):
         p = self.profile
+        target = p.get("account", "") if p["provider"] == "ChatGPT" else p["base"]
+        if p["provider"] == "ChatGPT" and not permitted(self.accounts.records.get(target, {})):
+            target = "signed-out"
         return json.dumps([self.config["mode"], self.config["workspace"] if self.dev else "",
-                           p["provider"], p["base"]], ensure_ascii=False)
+                           p["provider"], target], ensure_ascii=False)
 
     @property
     def dev(self):
@@ -69,6 +74,8 @@ class Agent:
         return bool(self.task and not self.task.done())
 
     def idle(self):
+        if self.accounts.action:
+            raise ValueError("请先完成 ChatGPT 账号操作")
         if self.busy:
             raise ValueError("请先停止当前任务")
 
@@ -111,7 +118,13 @@ class Agent:
         if not key.isascii() or any(ord(c) < 33 or ord(c) == 127 for c in key) or len(key) > 4096:
             raise ValueError("密钥格式错误")
         providers.endpoint({"provider": provider, "base": base})
-        profiles[provider] = dict(key=key, model=model, base=base)
+        if provider == "ChatGPT":
+            account = req.get("account", old.get("account"))
+            self.accounts.check(account, model)
+            profiles[provider] = dict(account=account, model=model)
+        else:
+            profiles[provider] = dict(key=key, model=model, base=base)
+        self.accounts.focus, self.accounts.notice = None, ""
         self.config.update(provider=provider, mode=mode, workspace=workspace, effort=effort)
         self.restore()
         self.persist()
@@ -140,7 +153,9 @@ class Agent:
             p = self.config["profiles"].get(provider, {})
             profiles[provider] = dict(model=p.get("model", default), base=p.get("base", ""),
                                       hasKey=bool(p.get("key")))
-        return dict(mode=self.config["mode"], workspace=self.config["workspace"], profiles=profiles,
+        account = self.config["profiles"].get("ChatGPT", {}).get("account")
+        return dict(chatgpt=self.accounts.snapshot(account), mode=self.config["mode"],
+                    workspace=self.config["workspace"], profiles=profiles,
                     provider=self.config["provider"], effort=self.config["effort"], messages=view,
                     head=self.journal.head, total=len(history), busy=self.busy, phase=self.phase,
                     status=self.status, pending=self.pending, partial=self.partial, error=self.error,
@@ -192,7 +207,9 @@ class Agent:
         self.idle()
         if action != "check":
             self.workspace()
-            if not (self.dev and text.startswith("!")):
+            if self.config["provider"] == "ChatGPT":
+                self.accounts.check(self.profile["account"], self.profile["model"])
+            elif not (self.dev and text.startswith("!")):
                 providers.headers(self.profile)
         self.phase, self.error, self.partial, self.status = "thinking", "", "", ""
         self.checking = action == "check" or text == "/compact"
@@ -232,14 +249,25 @@ class Agent:
             self.steer.clear()
         await self.event()
 
+    async def infer(self, system, messages, available, image):
+        profile = self.profile
+        if profile["provider"] == "ChatGPT":
+            try:
+                profile["access_token"] = await self.accounts.token(profile["account"])
+            except (ValueError, asyncio.CancelledError):
+                if not permitted(self.accounts.records.get(profile["account"], {})):
+                    self.restore()
+                raise
+        return await self.complete(profile, system, messages, available, image, self.delta)
+
     async def compact(self):
         messages = self.journal.history()
         if not messages:
             raise ValueError("还没有可压缩的消息")
         self.status = "压缩上下文"
-        summary = await self.complete(self.profile, SYSTEM, messages + [user(
+        summary = await self.infer(SYSTEM, messages + [user(
             "Summarize goals, constraints, changes, decisions and open tasks for continuing. "
-            "Quote paths accurately, omit secrets. Under 800 words.")], [], None, self.delta)
+            "Quote paths accurately, omit secrets. Under 800 words.")], [], None)
         if not summary["content"]:
             raise ValueError("摘要为空")
         self.append(user("Earlier session summary:\n" + summary["content"]), summary=True)
@@ -265,7 +293,7 @@ class Agent:
             game = message["game"]
             system = context + "\nSteam running game (metadata): " + json.dumps(game or None, ensure_ascii=False)
             self.phase, self.status, self.partial = "thinking", f"第 {step+1} 轮", ""
-            result = await self.complete(self.profile, system, self.journal.history(), available, image, self.delta)
+            result = await self.infer(system, self.journal.history(), available, image)
             self.partial = ""
             calls = result.get("calls") or []
             if calls and not root:

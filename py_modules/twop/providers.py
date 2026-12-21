@@ -6,7 +6,9 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-MODELS = {"OpenAI": "gpt-5.4-mini", "Claude": "claude-sonnet-4-6", "Grok": "grok-4.3",
+from . import responses
+
+MODELS = {"ChatGPT": "", "OpenAI": "gpt-5.4-mini", "Claude": "claude-sonnet-4-6", "Grok": "grok-4.3",
           "Gemini": "gemini-3.5-flash", "Compatible": "local"}
 BASE = {"OpenAI": "https://api.openai.com/v1", "Claude": "https://api.anthropic.com/v1",
         "Grok": "https://api.x.ai/v1", "Gemini": "https://generativelanguage.googleapis.com/v1beta/openai"}
@@ -19,6 +21,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def endpoint(cfg):
     provider = cfg["provider"]
+    if provider == "ChatGPT":
+        return responses.API
     if provider != "Compatible":
         return BASE[provider]
     base = cfg["base"].rstrip("/")
@@ -40,6 +44,8 @@ def headers(cfg):
 
 
 def request(cfg, system, messages, tools, image):
+    if cfg["provider"] == "ChatGPT":
+        return responses.request(cfg, system, messages, tools, image)
     history = []
     last = max((i for i, m in enumerate(messages) if m["role"] == "user"), default=-1)
     claude = cfg["provider"] == "Claude"
@@ -161,6 +167,7 @@ def parse(lines, delta, stop):
 
 
 def stream(args, delta, stop):
+    plan = args[0]["provider"] == "ChatGPT"
     url, auth, body = request(*args)
     req = urllib.request.Request(url, json.dumps(body).encode(),
                                  {**auth, "Content-Type": "application/json", "Accept": "text/event-stream"})
@@ -168,8 +175,15 @@ def stream(args, delta, stop):
     for n in range(3):
         try:
             with opener.open(req, timeout=40) as res:
-                return parse(res, delta, stop)
+                return (responses.parse if plan else parse)(res, delta, stop)
         except urllib.error.HTTPError as exc:
+            if plan and (exc.code not in (500, 502, 503, 504) or n == 2):
+                with exc:
+                    try:
+                        data = json.loads(exc.read(16384))
+                    except ValueError:
+                        data = {}
+                    raise responses.failure(exc.code, data, exc.headers.get("x-request-id")) from None
             exc.close()
             if exc.code not in (429, 500, 502, 503, 504) or n == 2:
                 raise ValueError(f"HTTP {exc.code} · 请检查密钥、模型、配额及图片支持") from None

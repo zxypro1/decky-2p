@@ -1,4 +1,4 @@
-import { Router } from "@decky/ui";
+import { Navigation, Router } from "@decky/ui";
 import { callable } from "@decky/api";
 
 export type Phase = "idle" | "thinking" | "working" | "waiting" | "error" | "done";
@@ -14,7 +14,18 @@ export type Message = {
   tokens: number;
 };
 export type Branch = { id: string; parent?: string; text: string; time: number; summary: boolean };
+export type Plan = {
+  action: "" | "login" | "verify" | "models" | "logout";
+  focus: string | null;
+  active?: string;
+  link: string;
+  notice: string;
+  welcome: boolean;
+  accounts: { id: string; label: string; signed: boolean; allowed: boolean;
+    models: { id: string; name: string }[] }[];
+};
 export type State = {
+  chatgpt: Plan;
   localVoice: boolean;
   phase: Phase;
   busy: boolean;
@@ -63,3 +74,18 @@ export const art = (phase: Phase) => "http://127.0.0.1:1337/plugins/2P/assets/" 
 export const phases: Record<Phase, string> = {
   idle: "在线", working: "执行中", thinking: "思考中", waiting: "等待确认", done: "已完成", error: "出错了"
 };
+
+// Only hand Steam a short-lived local redirect. OAuth credentials stay in Python.
+export function openBrowser(link = "https://chatgpt.com/settings/usage") {
+  if (link !== "https://chatgpt.com/settings/usage" &&
+      !/^http:\/\/127\.0\.0\.1:\d{1,5}\/start\/[A-Za-z0-9_-]+$/.test(link)) return false;
+  try {
+    const steam = window as unknown as { SteamClient?: { WebChat?: {
+      OpenURLInClient?(url: string, pid: number, external: boolean): void;
+    } } };
+    const chat = steam.SteamClient?.WebChat;
+    if (chat?.OpenURLInClient) chat.OpenURLInClient(link, 0, true);
+    else Navigation.NavigateToExternalWeb(link);
+    return true;
+  } catch { return false; }
+}

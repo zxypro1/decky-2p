@@ -35,6 +35,10 @@ export const style = `
  background:#304356!important;color:var(--paper)!important;box-shadow:none!important;text-overflow:clip!important;height:auto!important}
 .twoP .btn.active{background:var(--ember)!important;color:#1b1715!important}
 .twoP .btn.subtle{background:#1a2835!important;color:var(--blue)!important}
+.twoP .btn.usage{font-size:12px!important;line-height:17px!important;background:transparent!important;
+ color:var(--blue)!important;padding:4px 0 0!important;text-align:left!important}
+.twoP .btn.login{background:#f5f7fa!important;color:#10151c!important;min-height:39px!important;border-radius:8px!important}
+.twoP .pick{flex:4 1 auto;min-width:0;max-width:68%;text-align:center}
 .twoP .btn.quiet{flex:none!important;width:44px!important;padding:6px 0!important;color:#dae7f0!important;font-size:13px!important}
 .twoP .modes{margin-bottom:7px}
 .twoP .modes .row{margin:0;gap:0}

@@ -1,6 +1,6 @@
 {
   "name": "decky-2p",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "Player Two — a sidebar coding and game companion for Decky",
   "private": true,
   "type": "module",
