@@ -1,0 +1,170 @@
+"""Only called on explicit local UI actions. None of these are model tools."""
+import asyncio
+import base64
+import json
+import os
+import shutil
+import tempfile
+import urllib.request
+import struct
+from pathlib import Path
+from uuid import uuid4
+
+from .providers import NoRedirect
+
+CAP = 3 * 1024 * 1024
+
+
+def session_env():
+    env = os.environ.copy()
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG")
+    elif os.environ.get("DECKY_PACKAGED_BUILD"):
+        env.pop("LD_LIBRARY_PATH", None)
+    uid = os.getuid()
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+    env.setdefault("GAMESCOPE_WAYLAND_DISPLAY", "gamescope-0")
+    return env
+
+
+def picture(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > CAP:
+        raise ValueError("仅支持 3 MiB 以内的游戏截图")
+    with path.open("rb") as f:
+        data = f.read(CAP + 1)
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"IEND\xaeB\x60\x82"):
+        mime = "png"
+    elif data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"):
+        mime = "jpeg"
+    else:
+        raise ValueError("截图未就绪")
+    if len(data) > CAP:
+        raise ValueError("图片过大")
+    return f"data:image/{mime};base64," + base64.b64encode(data).decode("ascii")
+
+
+def recent(home, appid):
+    if not appid.isdecimal() or int(appid) <= 0:
+        raise ValueError("未检测到正在运行的游戏")
+    steam = Path(home) / ".local/share/Steam/userdata"
+    files = [f for f in steam.glob(f"*/760/remote/{appid}/screenshots/*")
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png") and not f.is_symlink()
+             and f.resolve().is_relative_to(steam.resolve())]
+    if not files:
+        raise ValueError("没有当前游戏的截图。请先用 Steam + R1 截图")
+    path = max(files, key=lambda f: f.stat().st_mtime)
+    return picture(path)
+
+
+async def capture():
+    if not shutil.which("gamescopectl"):
+        raise ValueError("系统没有 gamescopectl。请用 Steam + R1，再选择「最近一张」")
+    with tempfile.TemporaryDirectory(prefix="twop-") as d:
+        path = Path(d) / "frame.png"
+        proc = await asyncio.create_subprocess_exec(
+            "gamescopectl", "screenshot", str(path), "1", env=session_env(),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=3)
+            for _ in range(25):
+                if proc.returncode:
+                    break
+                await asyncio.sleep(.08)
+                if path.exists():
+                    try:
+                        return picture(path)
+                    except ValueError:
+                        pass
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+    raise ValueError("本次截图失败，请用 Steam + R1，再选「最近一张」")
+
+
+def wave_bytes(pcm):
+    # Decky's embedded Python may omit wave. Header for PCM16 mono at 16 kHz.
+    return struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(pcm), b"WAVE", b"fmt ",
+                       16, 1, 1, 16000, 32000, 2, 16, b"data", len(pcm)) + pcm
+
+
+async def local_voice(binary, model, pcm):
+    with tempfile.TemporaryDirectory(prefix="twop-voice-") as d:
+        audio = Path(d) / "voice.wav"
+        audio.write_bytes(wave_bytes(pcm))
+        proc = await asyncio.create_subprocess_exec(
+            "nice", "-n", "10", binary, "-m", str(model), "-l", "auto", "-t", "2",
+            "-nt", "-f", str(audio), env=session_env(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            output, _ = await asyncio.wait_for(proc.communicate(), 60)
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+        if proc.returncode or not output.strip():
+            raise ValueError("本地转写失败，请检查 whisper-cli 和模型")
+        return output.decode(errors="replace").strip()[:4000]
+
+
+def transcribe(key, pcm):
+    boundary = uuid4().hex
+    data = (f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n'
+            f'gpt-transcribe\r\n--{boundary}\r\n'
+            'Content-Disposition: form-data; name="file"; filename="voice.wav"\r\n'
+            'Content-Type: audio/wav\r\n\r\n').encode() + wave_bytes(pcm) + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request("https://api.openai.com/v1/audio/transcriptions", data,
+                                 {"Content-Type": f"multipart/form-data; boundary={boundary}",
+                                  "Authorization": "Bearer " + key})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+            return json.load(response)["text"].strip()[:4000]
+    except Exception:
+        raise ValueError("语音转写失败，请检查 OpenAI API Key 和网络") from None
+
+
+class Recorder:
+    def __init__(self):
+        self.task = None
+        self.proc = None
+
+    async def start(self):
+        if self.task:
+            raise ValueError("已有录音")
+        if shutil.which("parec"):
+            args = ["parec", "--raw", "--channels=1", "--rate=16000", "--format=s16le"]
+        elif shutil.which("pw-record"):
+            args = ["pw-record", "--raw", "--channels=1", "--rate=16000", "--format=s16", "-"]
+        else:
+            raise ValueError("需要 PipeWire 的 pw-record 或 parec")
+        self.proc = await asyncio.create_subprocess_exec(
+            *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=session_env())
+        self.task = asyncio.create_task(self._read(self.proc))
+
+    async def _read(self, proc):
+        try:
+            return (await asyncio.wait_for(proc.stdout.readexactly(16000 * 2 * 30), 32))
+        except asyncio.IncompleteReadError as e:
+            return e.partial
+        except asyncio.TimeoutError:
+            return b""
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.wait()
+
+    async def finish(self, key=None):
+        if not self.task:
+            return ""
+        task, proc = self.task, self.proc
+        if proc.returncode is None:
+            proc.kill()
+        data = await task
+        self.task = self.proc = None
+        if key is None:
+            return ""
+        if len(data) < 6400:
+            raise ValueError("没有录到声音，请检查麦克风")
+        data = data[:len(data) // 2 * 2]
+        if isinstance(key, tuple):
+            return await local_voice(*key, data)
+        return await asyncio.to_thread(transcribe, key, data)

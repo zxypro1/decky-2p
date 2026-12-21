@@ -1,0 +1,217 @@
+"""Local project tools. Reads are scoped to a user-selected workspace."""
+import asyncio
+import fnmatch
+import os
+import signal
+import tempfile
+from pathlib import Path
+
+SPECS = {
+    "read": ("Read UTF-8 text. Lines start at 1.", "path offset? limit?"),
+    "ls": ("List directory entries.", "path?"),
+    "find": ("Find files by glob, e.g. *.py.", "pattern path?"),
+    "grep": ("Find lines containing a literal string.", "pattern path?"),
+    "write": ("Create a file or replace its contents after review.", "path content"),
+    "edit": ("Replace one unique exact text match after review.", "path old_text new_text"),
+    "bash": ("Propose a host command in the project directory. Needs explicit approval.", "command"),
+}
+LIMIT = 128 * 1024
+SKIP = {".git", ".ssh", ".gnupg", ".aws", ".kube", ".npmrc", ".netrc", ".config",
+        "node_modules", "__pycache__", ".venv", "id_rsa", "id_ed25519", "credentials.json"}
+
+
+def schemas():
+    for name, (desc, fields) in SPECS.items():
+        props = {key.rstrip("?"): {"type": "integer" if key in ("offset?", "limit?") else "string"}
+                 for key in fields.split()}
+        yield {"name": name, "description": desc, "parameters": {
+            "type": "object", "properties": props, "additionalProperties": False,
+            "required": [key for key in fields.split() if not key.endswith("?")]}}
+
+
+def forbidden(name):
+    return (name.lower() in SKIP or name.lower().startswith((".env", ".secret"))
+            or name.lower().endswith((".pem", ".key", ".p12", ".pfx")))
+
+
+def project(home, location, protected=()):
+    """Only mount a project below HOME, never HOME or 2P's own storage."""
+    home = Path(home).resolve()
+    location = location.removeprefix("~/")
+    root = (home / location).resolve(strict=True)
+    if (not root.is_dir() or not root.is_relative_to(home) or root == home
+            or any(p.startswith(".") for p in root.relative_to(home).parts)
+            or any(root.is_relative_to(p) or p.is_relative_to(root) for p in protected)):
+        raise ValueError("请选择家目录下独立的项目文件夹，例如 Projects/demo")
+    return root
+
+
+def scoped(root, rel):
+    if not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+        raise ValueError("仅限项目内相对路径")
+    path = root
+    for part in Path(rel).parts:
+        path = path / part
+        if forbidden(part) or path.is_symlink():
+            raise ValueError("禁止访问链接或敏感路径")
+    if root.resolve(strict=True) != root or not path.resolve().is_relative_to(root):
+        raise ValueError("项目路径已变化")
+    return path
+
+
+def read_text(path):
+    if not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > LIMIT:
+        raise ValueError("仅限 128 KiB 以内、无硬链接的普通文件")
+    data = path.read_bytes()
+    if len(data) > LIMIT or b"\0" in data:
+        raise ValueError("文件过大或为二进制")
+    return data.decode("utf-8")
+
+
+def inspect(root, name, args):
+    path = scoped(root, args.get("path", "."))
+    if name == "read":
+        start = max(0, int(args.get("offset", 1)) - 1)
+        end = start + min(500, max(1, int(args.get("limit", 250))))
+        return "\n".join(read_text(path).splitlines()[start:end])[:12000]
+    if name == "ls":
+        return "\n".join(sorted(p.name + ("/" if p.is_dir() else "") for p in path.iterdir()
+                                if not forbidden(p.name) and not p.is_symlink())[:250])[:10000]
+    pattern = args["pattern"]
+    if not isinstance(pattern, str) or not 0 < len(pattern) <= 300:
+        raise ValueError("无效搜索词")
+    hits, budget, remaining = [], 4096, 4 * 1024 * 1024
+    for folder, dirs, files in os.walk(path):
+        dirs[:] = sorted(d for d in dirs if not forbidden(d) and not (Path(folder) / d).is_symlink())
+        budget -= 1
+        if budget <= 0:
+            break
+        for file in sorted(files):
+            item = Path(folder) / file
+            budget -= 1
+            if len(hits) >= 100 or budget <= 0 or remaining <= 0:
+                return "\n".join(hits + ["… results limited"])[:12000]
+            if forbidden(file) or item.is_symlink():
+                continue
+            rel = str(item.relative_to(root))
+            if name == "find":
+                if fnmatch.fnmatch(file, pattern) or fnmatch.fnmatch(rel, pattern):
+                    hits.append(rel)
+            else:
+                try:
+                    text = read_text(item)
+                    remaining -= len(text)
+                    for i, line in enumerate(text.splitlines(), 1):
+                        if pattern in line:
+                            hits.append(f"{rel}:{i}: {line[:280]}")
+                            if len(hits) >= 100:
+                                break
+                except (OSError, ValueError):
+                    continue
+    return "\n".join(hits)[:12000]
+
+
+async def run_shell(root, command, timeout=45):
+    if os.geteuid() == 0:
+        raise ValueError("2P 拒绝以 root 权限运行命令")
+    env = {k: os.environ[k] for k in ("HOME", "LANG", "USER", "PATH", "TMPDIR") if k in os.environ}
+    env.update(CI="1", MAKEFLAGS="-j2", CMAKE_BUILD_PARALLEL_LEVEL="2")
+    proc = await asyncio.create_subprocess_exec(
+        "nice", "-n", "10", "/bin/bash", "--noprofile", "--norc", "-c", command, cwd=root,
+        env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT, start_new_session=True)
+    output = bytearray()
+
+    async def drain():
+        while chunk := await proc.stdout.read(8192):
+            output.extend(chunk[:max(0, 12001 - len(output))])
+        return await proc.wait()
+
+    try:
+        code = await asyncio.wait_for(drain(), timeout)
+    except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await proc.communicate()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
+        return "Timed out. Stopped command."
+    suffix = "\n… truncated" if len(output) > 12000 else ""
+    return f"exit {code}\n" + output[:12000].decode(errors="replace") + suffix
+
+
+def change(path, name, args):
+    before = read_text(path) if path.exists() else None
+    if name == "edit":
+        old = args["old_text"]
+        if before is None or not old or before.count(old) != 1:
+            raise ValueError("目标文本须恰好出现一次")
+        after = before.replace(old, args["new_text"], 1)
+    else:
+        after = args["content"]
+    if len(after.encode()) > LIMIT or "\0" in after:
+        raise ValueError("仅能写入 128 KiB 以内的文本")
+    try:
+        from difflib import unified_diff
+    except ImportError:
+        preview = "修改前\n" + (before or "") + "\n修改后\n" + after
+    else:
+        preview = "\n".join(unified_diff((before or "").split("\n"), after.split("\n"),
+                                         fromfile="before", tofile="after", lineterm=""))
+    if len(preview) > 16000:
+        raise ValueError("差异过长，请拆分修改")
+    return before, after, preview
+
+
+def apply(root, rel, before, after):
+    path = scoped(root, rel)
+    if (read_text(path) if path.exists() else None) != before:
+        raise ValueError("审批期间文件有变动，请重新读取")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as fp:
+        temp = Path(fp.name)
+        try:
+            fp.write(after.encode())
+            fp.flush()
+            if before is not None:
+                temp.chmod(path.stat().st_mode & 0o777)
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def safe_preview(text):
+    # Invisible control / bidi characters must not disguise shell commands or path names.
+    if any((ord(c) < 32 and c not in "\n\t") or 127 <= ord(c) <= 159
+           or 0x200b <= ord(c) <= 0x200f or 0x2028 <= ord(c) <= 0x202e
+           or 0x2060 <= ord(c) <= 0x206f or c == "\ufeff" for c in text):
+        raise ValueError("拒绝含不可见控制符的操作，请改用显式转义")
+    return text
+
+
+async def execute(root, name, args, approve):
+    if root is None or name not in SPECS:
+        raise ValueError("未授权工具")
+    if name in ("ls", "read", "find", "grep"):
+        return await asyncio.to_thread(inspect, root, name, args)
+    if os.geteuid() == 0:
+        raise ValueError("2P 不执行 root 写入")
+    if name == "bash":
+        command = args["command"]
+        if not isinstance(command, str) or not 0 < len(command) <= 3000:
+            raise ValueError("命令为空或过长")
+        if not await approve(name, "主机命令 · 可访问项目外文件和网络", safe_preview(command)):
+            return "Command rejected by user. Do not retry."
+        return await run_shell(scoped(root, "."), command)
+    rel = safe_preview(args["path"])
+    if "\n" in rel or "\t" in rel:
+        raise ValueError("路径不能包含制表符或换行")
+    before, after, preview = await asyncio.to_thread(change, scoped(root, rel), name, args)
+    if before == after:
+        return "Unchanged"
+    if not await approve(name, rel, safe_preview(preview.replace("\r", "\\r")) or "新建空文件"):
+        return "Change rejected by user. Do not retry."
+    apply(root, rel, before, after)
+    return "Updated " + rel

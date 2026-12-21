@@ -1,0 +1,40 @@
+# 版本边界与路线
+
+2P 的目标是让 Deck 玩家在 Quick Access 里完成日常对话和项目开发。首版按 [Pi 公开功能文档](https://docs.pi.dev/latest/how-pi-works) 列对照，独立实现，不复用 Pi 的源码、包、运行时或私有协议。没有做过同功能体积、内存或功耗对照，当前不能宣称已完整覆盖 Pi 或量化精简比例。
+
+## 功能对照
+
+| 能力 | 0.1.0-alpha.1 | 后续验收 |
+| --- | --- | --- |
+| 循环与流式显示 | 自有 Python 异步循环，SSE、按顺序执行多工具、取消、429/服务错误重试、插话与排队 | 超长上下文溢出恢复、按模型动态预算、挂起与重连 |
+| 内置工具 | read、write、edit、bash、ls、find、grep。文本读取、字面搜索、glob、精确替换，写入和命令需逐条审批 | 大文件分页、正则、更多图像格式、与 Pi 工具参数兼容性测试 |
+| 会话 | JSONL 父节点、继续、从历史分支、手动与按字符阈值压缩、Markdown 导出 | 搜索与命名、图形树、跨项目导入、HTML 分享、恢复中断中的工具结果 |
+| 模型 | OpenAI、Grok、Gemini 的 Chat Completions 接口，Claude Messages 接口，可填其他兼容地址，推理强度随模型支持 | 更多原生协议、模型发现、成本和缓存估算、模型级推理配置 |
+| 账号 | API Key 和无密钥本机兼容端点 | 尚无网页登录。优先按 [ChatGPT 开源登录](https://developers.openai.com/siwc/token-sharing-open-source) 评估注册、浏览器回调及凭证刷新。Claude、Grok 和 Antigravity 只采用提供商明确开放给第三方的接入方式。Gemini API 与 Antigravity 订阅分别处理 |
+| 资源 | 项目根 AGENTS.md、按名称调用 SKILL.md、参数模板、@文件、!命令 | 分层指令、技能元数据发现、包管理、扩展事件、可注册工具及主题 |
+| 交互 | 原生 Decky 侧栏、手柄、语音、手动游戏截图、当前游戏元数据，另有开发用交互式命令行、单次文本 / JSON、标准输入输出 RPC 和可导入的 Agent 类 | 完整 SDK、CLI 和 RPC 的协议兼容与事件流、扩展 UI。不会引入桌面全屏终端依赖 |
+| 安全与性能 | 指定项目、敏感路径限制、审批 ID、防止审批期间常规文件被改写、进程组超时、nice 和两线程构建提示 | 更强的进程隔离、减少大项目 IO、功耗和帧时间真机测量 |
+
+游戏名称和 AppID 来自 SteamUIStore。模型可基于已有知识或主动提供的截图答题。本版没有在线攻略检索、自动读游戏内存、常驻录屏或后台监听麦克风。
+
+## 开发用接口
+
+入口 main.py 处理 Decky 的 request 调用，前端在面板可见且有任务时轮询，状态变更同时通过 phase 通知。py_modules/twop/service.py 是本地命令路由，agent.py 管理任务，providers.py 负责传输，tools.py 负责项目读写和子进程。只能由用户主动调用 media.py 的录音、转写和截图操作。后端不会给模型开放这些按钮。
+
+RPC 每行一个 JSON 请求，每行返回一个带 state 或 error 的结果。send 异步返回。之后用 state 查看 partial、pending、busy。审批请求中的 id 必须来自当前 pending。CLI 客户端需自行传入游戏上下文。以下各行是独立请求示意，模型名须与自己的服务器一致。
+
+~~~json
+{"op":"settings","provider":"Compatible","base":"http://127.0.0.1:11434/v1","model":"MODEL","mode":"chat"}
+{"op":"send","game":{"id":"620","name":"Portal 2"},"text":"游戏名是什么？"}
+{"op":"state"}
+{"op":"abort"}
+~~~
+
+这些接口由 2P 自行定义。没有实现 Pi RPC 的线协议兼容。开发工具不作为插件依赖安装。
+
+## DeckyHub 发布前
+
+- 在自己的 Steam Deck 上走完 [真机清单](DECK.md)。补齐新装、升级、回滚、卸载、睡眠唤醒、模型失败和手柄焦点记录。
+- 确定公开仓库地址和项目许可，确认素材、依赖说明、隐私与命令风险提示。再核对仓库名和 ZIP 内的 package.json.repository。
+- 复核 [DeckyHub 作者指南](https://deckyhub.com/authors.html) 与插件名唯一性。版本标签应匹配 package.json。发布包由同一份源码构建，一个 release 仅放一个安装 ZIP，检查 GitHub 的 SHA-256 摘要。测试包不直接登记为稳定版。
+- 确认公开发布后向 registry 提交插件名 2P、仓库和分类。可用 assets/idle.png 作为 128×128 图标，注明为本项目生成的原创素材。没有自动发布工作流。

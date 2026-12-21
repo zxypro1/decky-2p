@@ -1,0 +1,28 @@
+{
+  "name": "decky-2p",
+  "version": "0.1.0-alpha.1",
+  "description": "Player Two — a sidebar coding and game companion for Decky",
+  "private": true,
+  "type": "module",
+  "author": "zxypro1",
+  "repository": "https://github.com/zxypro1/decky-2p",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && rollup -c",
+    "test": "python3 -m unittest discover -s tests -v && node --test tests/*.test.mjs",
+    "package": "npm run build && npm test && python3 scripts/package.py"
+  },
+  "devDependencies": {
+    "@decky/api": "1.2.0",
+    "@decky/rollup": "1.0.2",
+    "@decky/ui": "5.0.4",
+    "@types/react": "19.1.1",
+    "@types/react-dom": "19.1.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-test-renderer": "^19.3.1",
+    "rollup": "^4.53.3",
+    "tslib": "^2.8.1",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "2P",
+  "author": "zxypro1",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["gaming", "utilities", "development"],
+    "description": "Player Two • Ask about a game or work on a local project from Quick Access."
+  }
+}

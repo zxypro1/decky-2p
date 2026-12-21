@@ -1,0 +1,194 @@
+"""HTTP adapters. A turn is a text message with zero or more named calls."""
+import asyncio
+import json
+import threading
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
+
+MODELS = {"OpenAI": "gpt-5.4-mini", "Claude": "claude-sonnet-4-6", "Grok": "grok-4.3",
+          "Gemini": "gemini-3.5-flash", "Compatible": "local"}
+BASE = {"OpenAI": "https://api.openai.com/v1", "Claude": "https://api.anthropic.com/v1",
+        "Grok": "https://api.x.ai/v1", "Gemini": "https://generativelanguage.googleapis.com/v1beta/openai"}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def endpoint(cfg):
+    provider = cfg["provider"]
+    if provider != "Compatible":
+        return BASE[provider]
+    base = cfg["base"].rstrip("/")
+    url = urlsplit(base)
+    local = url.hostname in ("localhost", "127.0.0.1", "::1")
+    if (not url.hostname or url.username is not None or url.query or url.fragment or "\\" in base
+            or not (url.scheme == "https" or (local and url.scheme == "http"))):
+        raise ValueError("自定义地址须为 HTTPS 或本机 HTTP，不含用户信息和查询参数")
+    return base
+
+
+def headers(cfg):
+    key = cfg.get("key", "")
+    if not key and cfg["provider"] != "Compatible":
+        raise ValueError("请先在设置中填写 API Key")
+    if cfg["provider"] == "Claude":
+        return {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    return {"Authorization": "Bearer " + key} if key else {}
+
+
+def request(cfg, system, messages, tools, image):
+    history = []
+    last = max((i for i, m in enumerate(messages) if m["role"] == "user"), default=-1)
+    claude = cfg["provider"] == "Claude"
+    for i, m in enumerate(messages):
+        role = m["role"]
+        text = m["content"]
+        calls = m.get("calls", [])
+        if claude:
+            parts = [{"type": "text", "text": text}] if text else []
+            if i == last and image:
+                mime, data = image.split(",", 1)
+                parts.insert(0, {"type": "image", "source": {"type": "base64", "data": data,
+                                                             "media_type": mime[5:].split(";")[0]}})
+            if role == "tool":
+                role = "user"
+                parts = [{"type": "tool_result", "tool_use_id": m["call_id"], "content": text or "(empty)"}]
+            for c in calls:
+                parts.append({"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["args"]})
+            if history and history[-1]["role"] == role:
+                history[-1]["content"].extend(parts)
+            else:
+                history.append({"role": role, "content": parts})
+        else:
+            out = {"role": role, "content": text}
+            if i == last and image:
+                out["content"] = [{"type": "text", "text": text},
+                                  {"type": "image_url", "image_url": {"url": image}}]
+            if role == "tool":
+                out["tool_call_id"] = m["call_id"]
+            if calls:
+                out["tool_calls"] = [
+                    {"id": c["id"], "type": "function",
+                     "function": {"name": c["name"], "arguments": json.dumps(c["args"])},
+                     **({"extra_content": c["extra_content"]} if "extra_content" in c else {})}
+                    for c in calls]
+            history.append(out)
+    body = {"model": cfg["model"], "stream": True, "messages": history}
+    if claude:
+        body.update(system=system, max_tokens=4096)
+        if tools:
+            body["tools"] = [{"name": t["name"], "description": t["description"],
+                              "input_schema": t["parameters"]} for t in tools]
+    else:
+        history.insert(0, {"role": "system", "content": system})
+        if tools:
+            body["tools"] = [{"type": "function", "function": tool} for tool in tools]
+        if cfg.get("effort") in ("low", "medium", "high"):
+            body["reasoning_effort"] = cfg["effort"]
+    return endpoint(cfg) + ("/messages" if claude else "/chat/completions"), headers(cfg), body
+
+
+def parse(lines, delta, stop):
+    """Reject incomplete streams before dispatching any tool."""
+    chunks, calls, finished, usage = [], {}, False, {}
+    size = 0
+    for line in lines:
+        if stop.is_set():
+            raise InterruptedError
+        size += len(line)
+        if size > 4_000_000:
+            raise ValueError("回复过长")
+        if not line.startswith(b"data:"):
+            continue
+        data = line[5:].strip()
+        if data == b"[DONE]":
+            finished = True
+            break
+        if not data:
+            continue
+        event = json.loads(data)
+        if event.get("error") or event.get("type") == "error":
+            raise ValueError("模型中断了回复，请检查模型名和额度")
+        kind = event.get("type")
+        usage.update(event.get("usage") or event.get("message", {}).get("usage") or {})
+        piece = ""
+        if kind == "content_block_start":
+            b = event["content_block"]
+            if b["type"] == "tool_use":
+                calls[event["index"]] = {"name": b["name"], "id": b["id"], "json": ""}
+            piece = b.get("text", "")
+        elif kind == "content_block_delta":
+            d = event["delta"]
+            piece = d.get("text", "")
+            if "partial_json" in d:
+                calls[event["index"]]["json"] += d["partial_json"]
+        elif kind == "message_delta" and event.get("delta", {}).get("stop_reason") == "max_tokens":
+            raise ValueError("回复被截断，请缩短请求")
+        elif kind == "message_stop":
+            finished = True
+        elif event.get("choices"):
+            choice = event["choices"][0]
+            d = choice.get("delta") or {}
+            piece = d.get("content") or ""
+            for part in d.get("tool_calls") or ():
+                c = calls.setdefault(part["index"], {"name": "", "id": "", "json": ""})
+                c["id"] = part.get("id") or c["id"]
+                fn = part.get("function", {})
+                c["name"] += fn.get("name") or ""
+                c["json"] += fn.get("arguments") or ""
+                if part.get("extra_content"):
+                    c["extra_content"] = part["extra_content"]
+            if choice.get("finish_reason") in ("length", "content_filter"):
+                raise ValueError("回复被截断，未执行未完成的工具请求")
+            if choice.get("finish_reason"):
+                finished = True
+        if piece:
+            chunks.append(piece)
+            delta(piece)
+    if not finished or not (chunks or calls) or len(calls) > 12:
+        raise ValueError("回复不完整，请重试或检查流式接口")
+    ids = set()
+    for c in calls.values():
+        c["args"] = json.loads(c.pop("json") or "{}")
+        if not c["id"] or c["id"] in ids or not isinstance(c["args"], dict):
+            raise ValueError("工具参数格式错误")
+        ids.add(c["id"])
+    return {"role": "assistant", "content": "".join(chunks), "calls": list(calls.values()),
+            "tokens": usage.get("total_tokens", usage.get("input_tokens", 0) + usage.get("output_tokens", 0))}
+
+
+def stream(args, delta, stop):
+    url, auth, body = request(*args)
+    req = urllib.request.Request(url, json.dumps(body).encode(),
+                                 {**auth, "Content-Type": "application/json", "Accept": "text/event-stream"})
+    opener = urllib.request.build_opener(NoRedirect())
+    for n in range(3):
+        try:
+            with opener.open(req, timeout=40) as res:
+                return parse(res, delta, stop)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code not in (429, 500, 502, 503, 504) or n == 2:
+                raise ValueError(f"HTTP {exc.code} · 请检查密钥、模型、配额及图片支持") from None
+            if stop.wait(2 ** n):
+                raise InterruptedError
+        except (OSError, TimeoutError):
+            raise ValueError("模型连接失败，请检查地址与网络") from None
+
+
+async def complete(cfg, system, messages, tools, image, delta):
+    loop = asyncio.get_running_loop()
+    stop = threading.Event()
+
+    def on_text(piece):
+        if not stop.is_set() and not loop.is_closed():
+            loop.call_soon_threadsafe(lambda: None if stop.is_set() else delta(piece))
+
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(
+            stream, (cfg, system, messages, tools, image), on_text, stop), 180)
+    finally:
+        stop.set()

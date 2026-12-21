@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+.env*
+*.log
+.DS_Store

@@ -1,0 +1,267 @@
+import { useEffect, useRef, useState } from "react";
+import { addEventListener, definePlugin, removeEventListener, toaster, useQuickAccessVisible } from "@decky/api";
+import { Focusable } from "@decky/ui";
+import { art, currentGame, phases, rpc } from "./api";
+import type { Attachment, Branch, Command, Message, Mode, Phase, State } from "./api";
+import { Button, Entry, Row, Settings } from "./controls";
+import { style } from "./style";
+
+const drafts = { chat: "", dev: "" };
+let picture: Attachment | undefined;
+let isOpen = false;
+
+function Bubble({ m }: { m: Message }) {
+  const [open, setOpen] = useState(false);
+  if (m.role === "tool") return <div className="msg tool">
+    <Button tone="subtle" click={() => setOpen(!open)}>{open ? "收起输出" : "查看工具输出"}</Button>
+    {open && <div className="code">{m.text || "∅"}</div>}
+  </div>;
+  return <div className={"msg " + m.role}>
+    <strong>{m.role === "user" ? "你" : "2P"}{m.game?.name && " · " + m.game.name}
+      {m.attached && " · 截图"}{m.tokens > 0 && <small>　{m.tokens} tokens</small>}</strong>
+    {m.text.split(/```/).map((part, i) => i % 2
+      ? <div className="code tool" key={i}>{part}</div> : part)}
+    {m.tools.length > 0 && <small>↳ {m.tools.join(" · ")}</small>}
+  </div>;
+}
+
+function Panel() {
+  const visible = useQuickAccessVisible();
+  const [state, setState] = useState<State>();
+  const [game, setGame] = useState(currentGame);
+  const [page, setPage] = useState<"main" | "settings" | "history">("main");
+  const [error, setError] = useState("");
+  const [text, setText] = useState("");
+  const [shot, setShot] = useState(picture);
+  const [recording, setRecording] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [commands, setCommands] = useState<string[]>([]);
+  const [exported, setExported] = useState("");
+  const [working, setWorking] = useState("");
+  const feed = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  const sequence = useRef(0);
+  const recordingRef = useRef(false);
+  const mode = state?.mode;
+  const approval = state?.pending;
+
+  function edit(value: string) {
+    if (mode) drafts[mode] = value;
+    setText(value);
+  }
+  useEffect(() => { if (mode) setText(drafts[mode]); }, [mode]);
+  function attach(value?: Attachment) {
+    picture = value;
+    setShot(value);
+  }
+  async function refresh(start = 0) {
+    if (pending.current) return;
+    const stamp = ++sequence.current;
+    try {
+      const result = await rpc({ op: "state", offset: start });
+      if (stamp !== sequence.current) return;
+      if (result.error) setError(result.error);
+      else { setState(result.state); setOffset(start); }
+    } catch { setError("无法连接 2P 后台，请重新加载插件"); }
+  }
+  useEffect(() => {
+    isOpen = visible;
+    if (!visible) return;
+    void refresh();
+    setGame(currentGame());
+    const timer = setInterval(() => {
+      const next = currentGame();
+      setGame(last => last?.id === next?.id && last?.name === next?.name ? last : next);
+    }, 2000);
+    return () => {
+      clearInterval(timer);
+      isOpen = false;
+      if (recordingRef.current) {
+        void rpc({ op: "discard" }).catch(() => {});
+        recordingRef.current = false;
+        setRecording(false);
+      }
+    };
+  }, [visible]);
+  useEffect(() => {
+    if (!visible || !state?.busy || approval) return;
+    const timer = setInterval(() => void refresh(), 350);
+    return () => clearInterval(timer);
+  }, [visible, state?.busy, approval?.id]);
+  useEffect(() => {
+    if (!visible || !approval) return;
+    const timer = setInterval(() => void refresh(), 2000);
+    return () => clearInterval(timer);
+  }, [visible, approval?.id]);
+  useEffect(() => {
+    if (feed.current) feed.current.scrollTop = approval || offset ? 0 : feed.current.scrollHeight;
+  }, [state?.partial, state?.head, approval?.id, offset, page]);
+  useEffect(() => {
+    if (!recording) return;
+    const timer = setTimeout(() => void run({ op: "discard" }), 31000);
+    return () => clearTimeout(timer);
+  }, [recording]);
+
+  async function run(req: Command) {
+    if (pending.current) return;
+    pending.current = true;
+    ++sequence.current;
+    setWorking(req.op);
+    setError("");
+    const gameNow = currentGame();
+    setGame(gameNow);
+    try {
+      if (req.op === "record") recordingRef.current = true;
+      const result = await rpc({ ...req, game: gameNow });
+      if (result.error) {
+        setError(result.error);
+        if (req.op === "record") recordingRef.current = false;
+        return;
+      }
+      setState(result.state);
+      setOffset(0);
+      if (result.attachment) attach(result.attachment);
+      if (["remove", "settings", "select", "send"].includes(req.op)) attach();
+      setExported(result.exported || "");
+      if (req.op === "tree") {
+        setBranches(result.tree || []);
+        setCommands(result.resources || []);
+        setPage("history");
+      } else if (["settings", "select", "check", "send"].includes(req.op)) setPage("main");
+      if (["send", "steer", "queue"].includes(req.op) && req.text === text) edit("");
+      if (req.op === "record" && recordingRef.current) setRecording(true);
+      if (result.draft) edit((text + " " + result.draft).trim());
+    } catch { setError("后台连接中断，请重新打开侧栏查看任务"); }
+    finally {
+      if (req.op === "discard" || req.op === "transcribe") {
+        recordingRef.current = false;
+        setRecording(false);
+      }
+      pending.current = false;
+      setWorking("");
+    }
+  }
+  if (!state) return <div className="twoP"><style>{style}</style>
+    {error || "正在连接 2P…"}<Button click={() => void refresh()}>重试</Button></div>;
+  const profile = state.profiles[state.provider];
+  const ready = (profile.hasKey || state.provider === "Compatible") && (mode === "chat" || !!state.workspace);
+  const locked = state.busy || recording || !!working;
+  const switchTo = (next: Mode) => { if (!locked && mode !== next) void run({ op: "settings", mode: next }); };
+  function send(op = "send") {
+    if (!text.trim() && !shot) return;
+    if (!state?.busy && text.trim() === "/new") { edit(""); void run({ op: "select" }); return; }
+    if (!state?.busy && text.trim() === "/tree") { edit(""); void run({ op: "tree" }); return; }
+    void run({ op, text, attachment: shot?.id });
+  }
+  const voice = () => void run({ op: recording ? "transcribe" : "record" });
+  const capture = () => void run({ op: "capture" });
+  const back = () => { setPage("main"); setError(""); };
+  return <Focusable className="twoP" flow-children="vertical"
+    onButtonDown={e => {
+      const button = e.detail.button;
+      if (!visible || e.detail.is_repeat) return;
+      if ((button === 7 || button === 8) && feed.current) {
+        feed.current.scrollBy(0, button === 7 ? -145 : 145);
+      } else if (button === 2 && recording) void run({ op: "discard" });
+      else if (button === 2 && page !== "main") back();
+      else if (page !== "main" || approval || working) return;
+      else if (button === 3 && !locked && game) capture();
+      else if (button === 4 && !state.busy) voice();
+      else if (button === 5 || button === 6) switchTo(button === 5 ? "chat" : "dev");
+      else if (button === 14 && !locked) send();
+      else return;
+      e.stopPropagation();
+      e.preventDefault();
+    }}>
+    <style>{style}</style>
+    <div className="top">
+      <img src={art(state.phase)} alt="2P" />
+      <div style={{ minWidth: 0 }}><b>PLAYER TWO</b><em>{phases[state.phase]}</em>
+        <div className="sub">{state.provider} · {profile.model}</div></div>
+    </div>
+    <div className="tag">{game ? "▶ " + game.name + "　#" + game.id : "未检测到运行中的游戏"}</div>
+    {(error || state.error) && <div className="warn">{error || state.error}</div>}
+    {working && <small>{working === "transcribe" ? "正在转写…" : "处理中…"}</small>}
+    {approval ? <>
+      <div className="title">{approval.name} · {approval.path}</div>
+      {approval.name === "bash" && <div className="warn">命令未隔离，可访问账户文件和网络。请逐字检查。</div>}
+      <div ref={feed} className="pad feed code" dir="ltr" style={{unicodeBidi:"isolate"}}>{approval.detail}</div>
+      <small>L2 / R2 浏览 · 仅批准本次</small>
+      <Row><Button click={() => run({op: "decide", id: approval.id, allow: false})}>拒绝</Button>
+        <Button tone="active" click={() => run({op: "decide", id: approval.id, allow: true})}>允许一次</Button></Row>
+      <Button tone="subtle" click={() => run({op: "abort"})}>停止任务</Button>
+    </> : page === "settings" ? <Settings state={state} run={run} back={back} /> : page === "history" ? <>
+      <Row><Button click={back}>返回</Button>
+        <Button click={() => run({op:"select"})}>新对话</Button>
+        <Button disabled={!state.total} click={() => run({op:"send", text:"/compact"})}>压缩</Button></Row>
+      {commands.map(command => <Row key={command}><Button click={() => { edit("/" + command + " "); back(); }}>/{command}</Button></Row>)}
+      <Row><Button tone="subtle" disabled={!state.total} click={() => run({op: "export"})}>导出当前分支到本机</Button></Row>
+      {exported && <small>{exported}</small>}
+      <div className="title">会话分支</div>
+      <small>选择一个节点继续，之后的旧消息仍会保留。</small>
+      {branches.map(b => <Row key={b.id}><Button tone={b.id === state.head ? "active" : "subtle"}
+        click={() => run({op:"select", id:b.id})}>
+        {new Date(b.time * 1000).toLocaleString()} {b.summary ? "· 摘要" : b.parent ? "↳" : "●"}<br/>
+        {b.text.slice(0, 38)}</Button></Row>)}
+      {!branches.length && <div className="pad">此项目和服务还没有历史记录。</div>}
+    </> : <>
+      <Row><Button tone={mode === "chat" ? "active" : ""} disabled={locked} click={() => switchTo("chat")}>L1　对话</Button>
+        <Button tone={mode === "dev" ? "active" : ""} disabled={locked} click={() => switchTo("dev")}>开发　R1</Button></Row>
+      {mode === "dev" && <div className="sub">{state.workspace ? "~/"+state.workspace+" · 读文件无需审批" : "请在设置中选择项目"}</div>}
+      <div ref={feed} className="pad feed">
+        {!state.total && !state.busy && <div className="intro"><b>{mode === "chat" ? "想聊点什么？" : "一起改点代码？"}</b>
+          <div className="blank"/>{mode === "chat" ? "我会带上当前游戏信息。需要看画面时，按 X 截图。" : "读代码、改文件、跑测试。修改和命令由你逐次确认。"}</div>}
+        {state.messages.map((m, i) => <Bubble key={(state.total - offset - state.messages.length + i) + m.role} m={m} />)}
+        {!!state.partial && <div className="msg"><strong>2P</strong>{state.partial}▌</div>}
+        {!!state.status && <small>{state.status}</small>}
+      </div>
+      {state.total > 16 && !state.busy && <Row>
+        <Button disabled={offset + 16 >= state.total} click={() => refresh(offset + 16)}>更早</Button>
+        <Button disabled={!offset} click={() => refresh(Math.max(0,offset - 16))}>较新</Button>
+      </Row>}
+      {shot && <>
+        <img className="preview" src={shot.src} alt="待发送的截图" />
+        <Button tone="subtle" click={() => run({op:"remove"})}>移除截图 · 仅本轮发送</Button>
+      </>}
+      {!ready && <Row><Button tone="active" click={() => setPage("settings")}>设置模型和项目</Button></Row>}
+      {recording ? <>
+        <div className="warn">● 录音中 · 最长 30 秒<br/>{state.localVoice ? "使用本机 Whisper 转写" : "确认转写后录音发给 OpenAI"}，文字只填入草稿。</div>
+        <Row><Button click={() => run({op:"discard"})}>B 丢弃</Button>
+          <Button click={voice} tone="active">Y 转写</Button></Row>
+      </> : <>
+        <Entry value={text} change={edit} hint={state.busy ? "补充要求…" : "输入消息…"} />
+        {!state.busy ? <>
+          <Row><Button click={capture} disabled={!game || !!working}>X 截图</Button>
+            <Button click={voice} disabled={!!working}>Y 语音</Button>
+            <Button tone="active" disabled={!text.trim() && !shot} click={() => send()}>发送</Button></Row>
+          <Row><Button tone="subtle" disabled={!game || !!working} click={() => run({op:"recent"})}>最近一张</Button>
+            <Button tone="subtle" click={() => run({op:"tree"})}>历史</Button>
+            <Button tone="subtle" click={() => setPage("settings")}>设置</Button></Row>
+        </> : <>
+          <Row><Button disabled={!text.trim()} click={() => send("steer")}>插话</Button>
+            <Button disabled={!text.trim()} click={() => send("queue")}>排队</Button>
+            <Button tone="active" click={() => run({op:"abort"})}>停止</Button></Row>
+          <small>待处理 {state.queued} 条 · 收起侧栏后继续</small>
+        </>}
+        <small>L2 / R2 滚动　·　☰ 发送</small>
+      </>}
+    </>}
+  </Focusable>;
+}
+
+export default definePlugin(() => {
+  const listener = addEventListener<[Phase]>("phase", phase => {
+    if (!isOpen) toaster.toast({ title: "2P", body: phases[phase], duration: 3200 });
+  });
+  return {
+    name: "2P",
+    icon: <img src={art("idle")} width={24} height={24} alt="2P" />,
+    content: <Panel />,
+    onDismount() {
+      removeEventListener("phase", listener);
+      picture = undefined;
+      drafts.chat = drafts.dev = "";
+    },
+  };
+});
