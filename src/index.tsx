@@ -5,20 +5,24 @@ import { art, currentGame, phases, rpc } from "./api";
 import type { Attachment, Branch, Command, Message, Mode, Phase, State } from "./api";
 import { Button, Entry, Row, Settings } from "./controls";
 import { style } from "./style";
+import { usePanelSpace, useTranscript } from "./viewport";
 
 const drafts = { chat: "", dev: "" };
 let picture: Attachment | undefined;
 let isOpen = false;
 
-function Bubble({ m }: { m: Message }) {
+function Bubble({ m, gameId }: { m: Message; gameId?: string }) {
   const [open, setOpen] = useState(false);
   if (m.role === "tool") return <div className="msg tool">
     <Button tone="subtle" click={() => setOpen(!open)}>{open ? "收起输出" : "查看工具输出"}</Button>
     {open && <div className="code">{m.text || "∅"}</div>}
   </div>;
+  const otherGame = m.game?.id && m.game.id !== gameId ? m.game.name : "";
   return <div className={"msg " + m.role}>
-    <strong>{m.role === "user" ? "你" : "2P"}{m.game?.name && " · " + m.game.name}
-      {m.attached && " · 截图"}{m.tokens > 0 && <small>　{m.tokens} tokens</small>}</strong>
+    {(m.role === "assistant" || m.attached || otherGame) && <strong>
+      {m.role === "user" ? "你" : "2P"}{otherGame && " · " + otherGame}
+      {m.attached && " · 截图"}{m.tokens > 0 && <small>　{m.tokens} tokens</small>}
+    </strong>}
     {m.text.split(/```/).map((part, i) => i % 2
       ? <div className="code tool" key={i}>{part}</div> : part)}
     {m.tools.length > 0 && <small>↳ {m.tools.join(" · ")}</small>}
@@ -29,7 +33,7 @@ function Panel() {
   const visible = useQuickAccessVisible();
   const [state, setState] = useState<State>();
   const [game, setGame] = useState(currentGame);
-  const [page, setPage] = useState<"main" | "settings" | "history">("main");
+  const [page, setPage] = useState<"main" | "menu" | "settings" | "history">("main");
   const [error, setError] = useState("");
   const [text, setText] = useState("");
   const [shot, setShot] = useState(picture);
@@ -39,12 +43,20 @@ function Panel() {
   const [commands, setCommands] = useState<string[]>([]);
   const [exported, setExported] = useState("");
   const [working, setWorking] = useState("");
-  const feed = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [zoom, setZoom] = useState(false);
   const pending = useRef(false);
   const sequence = useRef(0);
   const recordingRef = useRef(false);
   const mode = state?.mode;
   const approval = state?.pending;
+  const main = page === "main" || !!approval;
+  const showing = main && visible && !!state;
+  const stage = usePanelSpace(showing);
+  const { feed, items, latest, away } = useTranscript(showing, approval?.id, offset, mode);
+  useEffect(() => {
+    if (approval) { setExpanded(false); setZoom(false); }
+  }, [approval?.id]);
 
   function edit(value: string) {
     if (mode) drafts[mode] = value;
@@ -52,6 +64,7 @@ function Panel() {
   }
   useEffect(() => { if (mode) setText(drafts[mode]); }, [mode]);
   function attach(value?: Attachment) {
+    setZoom(false);
     picture = value;
     setShot(value);
   }
@@ -95,9 +108,6 @@ function Panel() {
     return () => clearInterval(timer);
   }, [visible, approval?.id]);
   useEffect(() => {
-    if (feed.current) feed.current.scrollTop = approval || offset ? 0 : feed.current.scrollHeight;
-  }, [state?.partial, state?.head, approval?.id, offset, page]);
-  useEffect(() => {
     if (!recording) return;
     const timer = setTimeout(() => void run({ op: "discard" }), 31000);
     return () => clearTimeout(timer);
@@ -121,7 +131,8 @@ function Panel() {
       }
       setState(result.state);
       setOffset(0);
-      if (result.attachment) attach(result.attachment);
+      if (result.attachment) { attach(result.attachment); setPage("main"); }
+      if (["send", "select", "settings", "check", "queue", "steer"].includes(req.op)) latest();
       if (["remove", "settings", "select", "send"].includes(req.op)) attach();
       setExported(result.exported || "");
       if (req.op === "tree") {
@@ -157,15 +168,25 @@ function Panel() {
   const voice = () => void run({ op: recording ? "transcribe" : "record" });
   const capture = () => void run({ op: "capture" });
   const back = () => { setPage("main"); setError(""); };
+  const expand = () => { setZoom(false); setExpanded(!expanded); };
+  const menu = () => { setZoom(false); setPage("menu"); };
+  const canExpand = !recording && !working && !approval;
+  const gameTitle = game ? game.name + "  #" + game.id : "未检测到运行中的游戏";
   return <Focusable className="twoP" flow-children="vertical"
+    actionDescriptionMap={main && !approval ? { 7: "上翻", 8: "下翻", 16: expanded ? "收起" : "展开对话" } : {}}
     onButtonDown={e => {
       const button = e.detail.button;
       if (!visible || e.detail.is_repeat) return;
       if ((button === 7 || button === 8) && feed.current) {
-        feed.current.scrollBy(0, button === 7 ? -145 : 145);
+        const step = Math.max(48, feed.current.clientHeight - 50);
+        feed.current.scrollBy(0, button === 7 ? -step : step);
       } else if (button === 2 && recording) void run({ op: "discard" });
-      else if (button === 2 && page !== "main") back();
+      else if (button === 2 && page !== "main" && !approval) back();
       else if (page !== "main" || approval || working) return;
+      else if (button === 2 && zoom) setZoom(false);
+      else if ((button === 16 || (button === 2 && expanded)) && canExpand) expand();
+      else if (expanded) return;
+      else if (button === 13 && !locked) menu();
       else if (button === 3 && !locked && game) capture();
       else if (button === 4 && !state.busy) voice();
       else if (button === 5 || button === 6) switchTo(button === 5 ? "chat" : "dev");
@@ -175,12 +196,18 @@ function Panel() {
       e.preventDefault();
     }}>
     <style>{style}</style>
+    <div ref={stage} className={main ? "stage" : "page"}>
     <div className="top">
       <img src={art(state.phase)} alt="2P" />
-      <div style={{ minWidth: 0 }}><b>PLAYER TWO</b><em>{phases[state.phase]}</em>
-        <div className="sub">{state.provider} · {profile.model}</div></div>
+      <div className="identity">
+        <div><b>PLAYER TWO</b><em>{phases[state.phase]}</em></div>
+        <div className="tag" title={gameTitle}>{gameTitle}</div>
+      </div>
+      {page === "main" && !approval && <div className="topActions"><Row>
+        <Button tone="quiet" disabled={!canExpand} click={expand}>{expanded ? "收起" : "展开"}</Button>
+        {!expanded && <Button tone="quiet" disabled={locked} click={menu}>更多</Button>}
+      </Row></div>}
     </div>
-    <div className="tag">{game ? "▶ " + game.name + "　#" + game.id : "未检测到运行中的游戏"}</div>
     {(error || state.error) && <div className="warn">{error || state.error}</div>}
     {working && <small>{working === "transcribe" ? "正在转写…" : "处理中…"}</small>}
     {approval ? <>
@@ -191,6 +218,16 @@ function Panel() {
       <Row><Button click={() => run({op: "decide", id: approval.id, allow: false})}>拒绝</Button>
         <Button tone="active" click={() => run({op: "decide", id: approval.id, allow: true})}>允许一次</Button></Row>
       <Button tone="subtle" click={() => run({op: "abort"})}>停止任务</Button>
+    </> : page === "menu" ? <>
+      <div className="pad">
+        <div>{state.provider} · {profile.model}</div>
+        <div className="sub">L2 / R2 翻页 · R3 展开对话 · ☰ 发送</div>
+      </div>
+      <Row><Button click={back}>返回</Button><Button click={() => run({op: "select"})}>新对话</Button></Row>
+      <Row><Button click={() => run({op: "tree"})}>历史</Button>
+        <Button click={() => setPage("settings")}>设置</Button></Row>
+      <Button tone="subtle" disabled={!game || !!working} click={() => run({op:"recent"})}>最近一张</Button>
+      <small>只选取当前游戏的 Steam 截图，预览后手动发送。</small>
     </> : page === "settings" ? <Settings state={state} run={run} back={back} /> : page === "history" ? <>
       <Row><Button click={back}>返回</Button>
         <Button click={() => run({op:"select"})}>新对话</Button>
@@ -206,47 +243,56 @@ function Panel() {
         {b.text.slice(0, 38)}</Button></Row>)}
       {!branches.length && <div className="pad">此项目和服务还没有历史记录。</div>}
     </> : <>
-      <Row><Button tone={mode === "chat" ? "active" : ""} disabled={locked} click={() => switchTo("chat")}>L1　对话</Button>
-        <Button tone={mode === "dev" ? "active" : ""} disabled={locked} click={() => switchTo("dev")}>开发　R1</Button></Row>
-      {mode === "dev" && <div className="sub">{state.workspace ? "~/"+state.workspace+" · 读文件无需审批" : "请在设置中选择项目"}</div>}
-      <div ref={feed} className="pad feed">
-        {!state.total && !state.busy && <div className="intro"><b>{mode === "chat" ? "想聊点什么？" : "一起改点代码？"}</b>
-          <div className="blank"/>{mode === "chat" ? "我会带上当前游戏信息。需要看画面时，按 X 截图。" : "读代码、改文件、跑测试。修改和命令由你逐次确认。"}</div>}
-        {state.messages.map((m, i) => <Bubble key={(state.total - offset - state.messages.length + i) + m.role} m={m} />)}
-        {!!state.partial && <div className="msg"><strong>2P</strong>{state.partial}▌</div>}
-        {!!state.status && <small>{state.status}</small>}
+      {!expanded && <div className="modes">
+        <Row><Button tone={mode === "chat" ? "active" : ""} disabled={locked} click={() => switchTo("chat")}>L1　对话</Button>
+          <Button tone={mode === "dev" ? "active" : ""} disabled={locked} click={() => switchTo("dev")}>开发　R1</Button></Row>
+        {mode === "dev" && <div className="sub project">{state.workspace ? "~/"+state.workspace+" · 读文件无需审批" : "请在设置中选择项目"}</div>}
+      </div>}
+      <div className="transcript">
+        <div ref={feed} className="feed" role="log" aria-label="消息记录">
+          <div ref={items} className="messages">
+            {offset + 16 < state.total && !state.busy && <Row>
+              <Button tone="subtle" click={() => refresh(offset + 16)}>更早的消息</Button></Row>}
+            {!state.total && !state.busy && <div className="intro"><b>{mode === "chat" ? "想聊点什么？" : "一起改点代码？"}</b>
+              <div className="blank"/>{mode === "chat" ? "会附上当前游戏信息。按 X 截图，按 Y 说话。" : "读代码、改文件、跑测试。修改和命令由你逐次确认。"}</div>}
+            {state.messages.map((m, i) => <Bubble key={(state.total - offset - state.messages.length + i) + m.role} m={m} gameId={game?.id} />)}
+            {!!state.partial && <div className="msg"><strong>2P</strong>{state.partial}▌</div>}
+            {!!state.status && <small>{state.status}</small>}
+            {offset > 0 && !state.busy && <Row>
+              <Button tone="subtle" click={() => refresh(Math.max(0,offset - 16))}>较新的消息</Button></Row>}
+          </div>
+        </div>
+        {(away || offset > 0) && <div className="jump"><Button tone="subtle" click={() => offset ? refresh() : latest()}>回到最新 ↓</Button></div>}
       </div>
-      {state.total > 16 && !state.busy && <Row>
-        <Button disabled={offset + 16 >= state.total} click={() => refresh(offset + 16)}>更早</Button>
-        <Button disabled={!offset} click={() => refresh(Math.max(0,offset - 16))}>较新</Button>
-      </Row>}
-      {shot && <>
-        <img className="preview" src={shot.src} alt="待发送的截图" />
-        <Button tone="subtle" click={() => run({op:"remove"})}>移除截图 · 仅本轮发送</Button>
-      </>}
-      {!ready && <Row><Button tone="active" click={() => setPage("settings")}>设置模型和项目</Button></Row>}
-      {recording ? <>
-        <div className="warn">● 录音中 · 最长 30 秒<br/>{state.localVoice ? "使用本机 Whisper 转写" : "确认转写后录音发给 OpenAI"}，文字只填入草稿。</div>
-        <Row><Button click={() => run({op:"discard"})}>B 丢弃</Button>
-          <Button click={voice} tone="active">Y 转写</Button></Row>
-      </> : <>
-        <Entry value={text} change={edit} hint={state.busy ? "补充要求…" : "输入消息…"} />
-        {!state.busy ? <>
-          <Row><Button click={capture} disabled={!game || !!working}>X 截图</Button>
-            <Button click={voice} disabled={!!working}>Y 语音</Button>
-            <Button tone="active" disabled={!text.trim() && !shot} click={() => send()}>发送</Button></Row>
-          <Row><Button tone="subtle" disabled={!game || !!working} click={() => run({op:"recent"})}>最近一张</Button>
-            <Button tone="subtle" click={() => run({op:"tree"})}>历史</Button>
-            <Button tone="subtle" click={() => setPage("settings")}>设置</Button></Row>
+      {!expanded && <div className="composer">
+        {shot && <div className={zoom ? "attachment zoom" : "attachment"}>
+          <Row><Button tone="thumb" click={() => setZoom(!zoom)}>
+            <img className="preview" src={shot.src} alt="待发送的截图" />
+            <span>{zoom ? "收起预览" : "放大预览"} · 仅本轮</span>
+          </Button>
+          <Button tone="remove" click={() => run({op:"remove"})}>移除</Button></Row>
+        </div>}
+        {!ready && !state.busy && !recording && <Row><Button tone="active" click={() => setPage("settings")}>设置模型和项目</Button></Row>}
+        {recording ? <>
+          <div className="warn">● 录音中 · 最长 30 秒<br/>{state.localVoice ? "使用本机 Whisper 转写" : "确认转写后录音发给 OpenAI"}，文字只填入草稿。</div>
+          <Row><Button click={() => run({op:"discard"})}>B 丢弃</Button>
+            <Button click={voice} tone="active">Y 转写</Button></Row>
         </> : <>
-          <Row><Button disabled={!text.trim()} click={() => send("steer")}>插话</Button>
-            <Button disabled={!text.trim()} click={() => send("queue")}>排队</Button>
-            <Button tone="active" click={() => run({op:"abort"})}>停止</Button></Row>
-          <small>待处理 {state.queued} 条 · 收起侧栏后继续</small>
+          <Entry value={text} change={edit} hint={state.busy ? "补充要求…" : "输入消息…"} />
+          {!state.busy ?
+            <Row><Button click={capture} disabled={!game || !!working}>{shot ? "X 重截" : "X 截图"}</Button>
+              <Button click={voice} disabled={!!working}>Y 语音</Button>
+              <Button tone="active" disabled={!text.trim() && !shot} click={() => send()}>发送</Button></Row>
+          : <>
+            <Row><Button disabled={!text.trim()} click={() => send("steer")}>插话</Button>
+              <Button disabled={!text.trim()} click={() => send("queue")}>排队</Button>
+              <Button tone="active" click={() => run({op:"abort"})}>停止</Button></Row>
+            <small>待处理 {state.queued} 条 · 收起侧栏后继续</small>
+          </>}
         </>}
-        <small>L2 / R2 滚动　·　☰ 发送</small>
-      </>}
+      </div>}
     </>}
+    </div>
   </Focusable>;
 }
 
