@@ -224,6 +224,9 @@ class Project(unittest.IsolatedAsyncioTestCase):
             media.recent(self.home, "1")
 
     async def test_transcript_is_only_draft(self):
+        await self.s.request({"op": "voice_set", "model": "cloud"})
+        self.s.rec.start = AsyncMock()
+        await self.s.request({"op": "record"})
         self.s.rec.finish = AsyncMock(return_value="hello")
         reply = await self.s.request({"op": "transcribe"})
         self.assertEqual(reply["draft"], "hello")
@@ -244,7 +247,13 @@ class Project(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     async def test_local_audio_offline(self):
-        self.s.local = ("/bin/echo", "model")
+        self.s.voice.binary = "/bin/echo"
+        manual = self.s.voice.path("manual")
+        manual.parent.mkdir(parents=True)
+        manual.write_bytes(b"model")
+        await self.s.request({"op": "voice_set", "model": "manual"})
+        self.s.rec.start = AsyncMock()
+        await self.s.request({"op": "record"})
         self.s.rec.task = asyncio.create_task(asyncio.sleep(0, result=b"00" * 16000))
         from types import SimpleNamespace
         self.s.rec.proc = SimpleNamespace(returncode=0)

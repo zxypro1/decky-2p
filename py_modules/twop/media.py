@@ -88,21 +88,46 @@ def wave_bytes(pcm):
                        16, 1, 1, 16000, 32000, 2, 16, b"data", len(pcm)) + pcm
 
 
-async def local_voice(binary, model, pcm):
+def hint(game, project, language):
+    # Short vocabulary hints only. Never include file contents, full paths or account data.
+    zh = language == "zh"
+    words = ["以下是简体中文。"] if zh else []
+    for name, label in ((game, "当前游戏"), (project, "项目")):
+        if name:
+            text = "".join(c for c in name if c.isprintable())[:64]
+            words.append(f"{label}：{text}。" if zh else text)
+    return ("" if zh else " ").join(words).strip()
+
+
+async def local_voice(binary, model, pcm, language="zh", device="cpu", prompt=""):
+    samples = memoryview(pcm).cast("h")
+    if not samples or max(samples) - min(samples) < 96:
+        raise ValueError("录音过于安静，请检查麦克风")
+    # One encoder step spans 20 ms at 16 kHz PCM16. Leave 3 s of tail room for short clips.
+    context = min(1500, max(384, ((len(pcm) + 639) // 640 + 150 + 127) // 128 * 128))
+    args = ["nice", "-n", "10", binary, "-m", str(model), "-l", language, "-t", "2",
+            "-nt", "-np", "-bs", "1", "-bo", "1", "-ac", str(context)]
+    if device == "cpu":
+        args.append("-ng")
+    if prompt:
+        args.extend(["--prompt", prompt])
     with tempfile.TemporaryDirectory(prefix="twop-voice-") as d:
         audio = Path(d) / "voice.wav"
         audio.write_bytes(wave_bytes(pcm))
         proc = await asyncio.create_subprocess_exec(
-            "nice", "-n", "10", binary, "-m", str(model), "-l", "auto", "-t", "2",
-            "-nt", "-f", str(audio), env=session_env(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            *args, "-f", str(audio), env=session_env(),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         try:
-            output, _ = await asyncio.wait_for(proc.communicate(), 60)
+            output, _ = await asyncio.wait_for(proc.communicate(), 90)
+        except asyncio.TimeoutError:
+            raise ValueError("本地转写超时，请改用 Base 或缩短录音") from None
         finally:
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
         if proc.returncode or not output.strip():
-            raise ValueError("本地转写失败，请检查 whisper-cli 和模型")
+            raise ValueError("本地转写失败，请改用 CPU 或检查本机模型" if device == "vulkan"
+                             else "未识别到文字，请重试或检查本机模型")
         return output.decode(errors="replace").strip()[:4000]
 
 
@@ -125,7 +150,15 @@ def transcribe(key, pcm):
 class Recorder:
     def __init__(self):
         self.task = None
-        self.proc = None
+        self.proc = self.transcribing = None
+        self.closed = False
+
+    async def close(self):
+        self.closed = True
+        if self.transcribing:
+            self.transcribing.cancel()
+            await asyncio.gather(self.transcribing, return_exceptions=True)
+        await self.finish()
 
     async def start(self):
         if self.task:
@@ -139,6 +172,9 @@ class Recorder:
         self.proc = await asyncio.create_subprocess_exec(
             *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=session_env())
         self.task = asyncio.create_task(self._read(self.proc))
+        if self.closed:
+            await self.finish()
+            raise ValueError("录音已关闭")
 
     async def _read(self, proc):
         try:
@@ -152,7 +188,7 @@ class Recorder:
                 proc.kill()
             await proc.wait()
 
-    async def finish(self, key=None):
+    async def finish(self, key=None, language="zh", device="cpu", prompt=""):
         if not self.task:
             return ""
         task, proc = self.task, self.proc
@@ -160,11 +196,15 @@ class Recorder:
             proc.kill()
         data = await task
         self.task = self.proc = None
-        if key is None:
+        if key is None or self.closed:
             return ""
         if len(data) < 6400:
             raise ValueError("没有录到声音，请检查麦克风")
         data = data[:len(data) // 2 * 2]
         if isinstance(key, tuple):
-            return await local_voice(*key, data)
+            self.transcribing = asyncio.create_task(local_voice(*key, data, language, device, prompt))
+            try:
+                return await self.transcribing
+            finally:
+                self.transcribing = None
         return await asyncio.to_thread(transcribe, key, data)

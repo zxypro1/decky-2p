@@ -41,6 +41,13 @@ globalThis.window = {
                 Object.assign(state.chatgpt, {active:req.account, focus:null});
               }
             }
+            if (state.voice) {
+              if (req.op === "voice_download") state.voice.downloading = req.model;
+              if (req.op === "voice_cancel") state.voice.downloading = "";
+              if (req.op === "voice_set" && req.language) state.voice.language = req.language;
+              if (req.op === "voice_set" && req.device) state.voice.device = req.device;
+              if (req.op === "voice_delete") state.voice.installed = state.voice.installed.filter(m=>m!==req.model);
+            }
             if (req.op === "settings" && req.mode) state.mode = req.mode;
             if (req.op === "capture") extra.attachment = {id:"shot", game:"42", src:"data:image/png;base64,ABC"};
             if (req.op === "transcribe") extra.draft = "testing";
@@ -257,4 +264,63 @@ test("ChatGPT browser handoff, remount, model selection and logout confirmation"
   assert.notEqual(commands.at(-1).op,"chatgpt_logout");
   await click("确认退出");
   assert.equal(commands.at(-1).op,"chatgpt_logout");
+});
+
+test("Y opens voice setup, handles cancellation and preserves draft and manual screenshot", async t => {
+  commands.length = 0;
+  state.voice = {source:"base", ready:false, available:true, installed:[], language:"zh", device:"cpu",
+                 sizes:{base:59707625,small:190085487}, received:0, downloading:"", notice:"",error:""};
+  const plugin = (await import("../dist/index.js")).default();
+  let view;
+  await act(async () => { view = renderer.create(plugin.content); });
+  t.after(async () => {
+    await act(async () => view.unmount());
+    delete state.voice;
+    plugin.onDismount();
+  });
+  const press = button => act(async () => view.root.findByProps({className:"twoP"}).props.onButtonDown({
+    detail:{button}, preventDefault() {}, stopPropagation() {},
+  }));
+  const click = (label,index=0) => act(async () => {
+    const b = view.root.findAllByType("button").filter(c=>c.children.join("")===label)[index];
+    assert(b,label);
+    assert(!b.props.disabled);
+    await b.props.onClick();
+  });
+  await act(async () => view.root.findByType("entry").props.onChange({target:{value:"saved"}}));
+  await press(3);
+  await press(4);
+  assert(!commands.some(c=>c.op==="record"));
+  await click("下载并启用");
+  assert.equal(commands.at(-1).model,"base");
+  assert.equal(view.root.findByProps({role:"progressbar"}).props["aria-valuenow"],0);
+  await click("取消下载");
+  assert.equal(commands.at(-1).op,"voice_cancel");
+  await click("自动");
+  assert.equal(commands.at(-1).language,"auto");
+  await click("Vulkan 优先");
+  assert.equal(commands.at(-1).device,"vulkan");
+  state.voice.installed = ["base"];
+  state.voice.ready = true;
+  await press(2);
+  assert.equal(view.root.findByType("entry").props.value,"saved");
+  assert.equal(view.root.findAllByType("img").length,2);
+  await press(4);
+  assert.equal(commands.at(-1).op,"record");
+  await press(2);
+  assert.equal(commands.at(-1).op,"discard");
+  await click("更多");
+  await click("语音设置");
+  await click("删除模型");
+  assert.notEqual(commands.at(-1).op,"voice_delete");
+  await click("确认删除");
+  assert.equal(commands.at(-1).op,"voice_delete");
+  await press(2);
+  await click("设置");
+  const input = () => view.root.findAllByType("entry").find(c=>c.props.bIsPassword);
+  await act(async()=>input().props.onChange({target:{value:"temporary"}}));
+  await click("语音设置");
+  await press(2);
+  assert.equal(input().props.value,"temporary");
+  assert(!commands.some(c=>c.op==="send"));
 });

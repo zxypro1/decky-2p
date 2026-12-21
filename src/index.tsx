@@ -5,6 +5,7 @@ import { art, currentGame, openBrowser, phases, rpc } from "./api";
 import type { Attachment, Branch, Command, Message, Mode, Phase, State } from "./api";
 import { Button, Entry, Row, Settings } from "./controls";
 import { style } from "./style";
+import { VoicePanel } from "./voice";
 import { usePanelSpace, useTranscript } from "./viewport";
 
 const drafts = { chat: "", dev: "" };
@@ -37,7 +38,9 @@ function Panel() {
   const [error, setError] = useState("");
   const [text, setText] = useState("");
   const [shot, setShot] = useState(picture);
+  const [voicePage, setVoicePage] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [capped, setCapped] = useState(false);
   const [offset, setOffset] = useState(0);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [commands, setCommands] = useState<string[]>([]);
@@ -52,7 +55,7 @@ function Panel() {
   const accountAction = state?.chatgpt?.action;
   const accountFocus = state?.chatgpt?.focus;
   useEffect(() => {
-    if (accountFocus != null) setPage("settings");
+    if (accountFocus != null) { setVoicePage(false); setPage("settings"); }
   }, [accountFocus]);
   useEffect(() => {
     if (!visible || !accountAction) return;
@@ -60,9 +63,16 @@ function Panel() {
     return () => clearInterval(timer);
   }, [visible, accountAction]);
   const approval = state?.pending;
-  const main = page === "main" || !!approval;
+  const main = (page === "main" && !voicePage) || !!approval;
+  const download = state?.voice?.downloading;
+  useEffect(() => {
+    if (!visible || !download || state?.busy || accountAction) return;
+    const timer = setInterval(() => void refresh(offset), 650);
+    return () => clearInterval(timer);
+  }, [visible, download, state?.busy, accountAction, offset]);
   const showing = main && visible && !!state;
-  const stage = usePanelSpace(showing);
+  const stage = usePanelSpace(visible && !!state && (main || voicePage));
+  useEffect(() => { if (stage.current) stage.current.scrollTop = 0; }, [voicePage]);
   const { feed, items, latest, away } = useTranscript(showing, approval?.id, offset, mode);
   useEffect(() => {
     if (approval) { setExpanded(false); setZoom(false); }
@@ -119,7 +129,10 @@ function Panel() {
   }, [visible, approval?.id]);
   useEffect(() => {
     if (!recording) return;
-    const timer = setTimeout(() => void run({ op: "discard" }), 31000);
+    // The recorder stops itself at 30 s of samples (32 s wall timeout).
+    // Hold the clip until explicit confirmation, discard or closing the sidebar.
+    setCapped(false);
+    const timer = setTimeout(() => setCapped(true), 32000);
     return () => clearTimeout(timer);
   }, [recording]);
 
@@ -129,6 +142,7 @@ function Panel() {
     ++sequence.current;
     setWorking(req.op);
     setError("");
+    let refreshVoice = false;
     const gameNow = currentGame();
     setGame(gameNow);
     try {
@@ -136,6 +150,7 @@ function Panel() {
       const result = await rpc({ ...req, game: gameNow });
       if (result.error) {
         setError(result.error);
+        refreshVoice = req.op === "record" || req.op.startsWith("voice_");
         if (req.op === "record") recordingRef.current = false;
         return;
       }
@@ -163,6 +178,7 @@ function Panel() {
       }
       pending.current = false;
       setWorking("");
+      if (refreshVoice) void refresh(offset);
     }
   }
   if (!state) return <div className="twoP"><style>{style}</style>
@@ -180,9 +196,14 @@ function Panel() {
     if (!state?.busy && text.trim() === "/tree") { edit(""); void run({ op: "tree" }); return; }
     void run({ op, text, attachment: shot?.id });
   }
-  const voice = () => void run({ op: recording ? "transcribe" : "record" });
+  const openVoice = () => { setError(""); setVoicePage(true); };
+  const voice = () => {
+    if (!recording && state.voice && !state.voice.ready) openVoice();
+    else void run({ op: recording ? "transcribe" : "record" });
+  };
   const capture = () => void run({ op: "capture" });
   const back = () => {
+    if (voicePage) { setVoicePage(false); setError(""); return; }
     if (accountAction) return;
     if (accountFocus != null) void run({op: "chatgpt_dismiss"});
     setPage("main");
@@ -197,9 +218,13 @@ function Panel() {
     onButtonDown={e => {
       const button = e.detail.button;
       if (!visible || e.detail.is_repeat) return;
-      if ((button === 7 || button === 8) && feed.current) {
-        const step = Math.max(48, feed.current.clientHeight - 50);
-        feed.current.scrollBy(0, button === 7 ? -step : step);
+      const scroll = voicePage && !approval ? stage.current : feed.current;
+      if ((button === 7 || button === 8) && scroll) {
+        const step = Math.max(48, scroll.clientHeight - 50);
+        scroll.scrollBy(0, button === 7 ? -step : step);
+      } else if (voicePage && !approval) {
+        if (button !== 2) return;
+        back();
       } else if (button === 2 && recording) void run({ op: "discard" });
       else if (button === 2 && page !== "main" && !approval) back();
       else if (page !== "main" || approval || working) return;
@@ -216,21 +241,24 @@ function Panel() {
       e.preventDefault();
     }}>
     <style>{style}</style>
-    <div ref={stage} className={main ? "stage" : "page"}>
+    <div ref={stage} className={main ? "stage" : voicePage ? "page voicePage" : "page"}>
     <div className="top">
       <img src={art(state.phase)} alt="2P" />
       <div className="identity">
         <div><b>PLAYER TWO</b><em>{phases[state.phase]}</em></div>
         <div className="tag" title={gameTitle}>{gameTitle}</div>
       </div>
-      {page === "main" && !approval && <div className="topActions"><Row>
+      {main && !approval && <div className="topActions"><Row>
         <Button tone="quiet" disabled={!canExpand} click={expand}>{expanded ? "收起" : "展开"}</Button>
         {!expanded && <Button tone="quiet" disabled={locked} click={menu}>更多</Button>}
       </Row></div>}
     </div>
     {(error || (main && state.error)) && <div className="warn">{error || state.error}</div>}
     {main && plan && state.error.includes("429") && <Button tone="active" click={() => openBrowser()}>管理 ChatGPT 用量</Button>}
-    {working && <small>{working === "transcribe" ? "正在转写…" : "处理中…"}</small>}
+    {working && working !== "transcribe" && <small>处理中…</small>}
+    {page === "settings" && !approval && <div style={{display: voicePage ? "none" : "contents"}}>
+      <Settings state={state} run={run} back={back} openVoice={openVoice} />
+    </div>}
     {approval ? <>
       <div className="title">{approval.name} · {approval.path}</div>
       {approval.name === "bash" && <div className="warn">命令未隔离，可访问账户文件和网络。请逐字检查。</div>}
@@ -239,7 +267,7 @@ function Panel() {
       <Row><Button click={() => run({op: "decide", id: approval.id, allow: false})}>拒绝</Button>
         <Button tone="active" click={() => run({op: "decide", id: approval.id, allow: true})}>允许一次</Button></Row>
       <Button tone="subtle" click={() => run({op: "abort"})}>停止任务</Button>
-    </> : page === "menu" ? <>
+    </> : voicePage ? <VoicePanel state={state} run={run} back={back} /> : page === "menu" ? <>
       <div className="pad">
         <div>{plan ? "ChatGPT 订阅" : state.provider} · {profile.model}</div>
         {plan && <Button tone="subtle" click={() => openBrowser()}>管理 ChatGPT 用量</Button>}
@@ -248,9 +276,10 @@ function Panel() {
       <Row><Button click={back}>返回</Button><Button click={() => run({op: "select"})}>新对话</Button></Row>
       <Row><Button click={() => run({op: "tree"})}>历史</Button>
         <Button click={() => setPage("settings")}>设置</Button></Row>
+      <Row><Button tone="subtle" click={openVoice}>语音设置</Button></Row>
       <Button tone="subtle" disabled={!game || !!working} click={() => run({op:"recent"})}>最近一张</Button>
       <small>只选取当前游戏的 Steam 截图，预览后手动发送。</small>
-    </> : page === "settings" ? <Settings state={state} run={run} back={back} /> : page === "history" ? <>
+    </> : page === "settings" ? null : page === "history" ? <>
       <Row><Button click={back}>返回</Button>
         <Button click={() => run({op:"select"})}>新对话</Button>
         <Button disabled={!state.total} click={() => run({op:"send", text:"/compact"})}>压缩</Button></Row>
@@ -295,8 +324,10 @@ function Panel() {
           <Button tone="remove" click={() => run({op:"remove"})}>移除</Button></Row>
         </div>}
         {!ready && !state.busy && !recording && <Row><Button tone="active" click={() => setPage("settings")}>设置模型和项目</Button></Row>}
-        {recording ? <>
-          <div className="warn">● 录音中 · 最长 30 秒<br/>{state.localVoice ? "使用本机 Whisper 转写" : "确认转写后录音发给 OpenAI"}，文字只填入草稿。</div>
+        {working === "transcribe" ? <div className="warn">
+          {state.localVoice ? "本机 Whisper 正在转写…" : "OpenAI 正在转写…"}
+        </div> : recording ? <>
+          <div className="warn">{capped ? "录音已停止 · 等待确认" : "● 录音中 · 最长 30 秒"}<br/>{state.localVoice ? "使用本机 Whisper 转写" : "确认转写后录音发给 OpenAI"}，文字只填入草稿。</div>
           <Row><Button click={() => run({op:"discard"})}>B 丢弃</Button>
             <Button click={voice} tone="active">Y 转写</Button></Row>
         </> : <>

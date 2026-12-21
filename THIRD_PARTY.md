@@ -5,3 +5,9 @@ The compiled interface includes the Decky Loader bridge from [@decky/api 1.2.0](
 Steam and Decky provide React, the JSX runtime and @decky/ui on the device. Build-only packages and Python test tools are excluded from the install archive. The six 2P expression images are original generated assets from this project. No Pi code, weights, provider binaries or model credentials are bundled.
 
 ChatGPT sign-in invokes the system OpenSSL executable to verify OpenAI's RS256 identity signatures. OpenSSL is not distributed in the plugin ZIP.
+
+## Local transcription
+
+The Linux x86-64 archive includes bin/whisper-cli built from [whisper.cpp v1.9.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6), including ggml, under the MIT license in licenses/whisper.cpp.txt. The build script pins and checks the source archive. The upstream audio reader includes miniaudio by David Reid and stb_vorbis by Sean Barrett under their public domain options. The executable links the GCC runtime statically and uses the system glibc and Vulkan loader. No Vulkan driver is bundled.
+
+An optional download retrieves the multilingual Base or Small Q5_1 weights from [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) on Hugging Face. See the [OpenAI Whisper license](https://github.com/openai/whisper/blob/main/LICENSE). The ZIP contains no model weights or voice samples.

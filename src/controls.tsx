@@ -31,8 +31,8 @@ function Picker({ names, index, change }: { names: string[]; index: number; chan
   </Row>;
 }
 
-export function Settings({ state, run, back }: {
-  state: State; run: (req: Command) => void; back: () => void;
+export function Settings({ state, run, back, openVoice }: {
+  state: State; run: (req: Command) => void; back: () => void; openVoice: () => void;
 }) {
   const auth = state.chatgpt;
   const first = auth && (auth.focus != null || (state.provider === "OpenAI" && !state.profiles.OpenAI.hasKey));
@@ -117,7 +117,7 @@ export function Settings({ state, run, back }: {
         <Row><Button click={() => setConfirm(false)}>取消</Button>
           <Button tone="active" click={() => run({op:"chatgpt_logout", account:account.id})}>确认退出</Button></Row></div>}
       {!account?.allowed && <Row><Button tone="subtle" click={() => choose("OpenAI")}>改用 OpenAI API Key</Button></Row>}
-      <small>{state.localVoice ? "语音使用本机 Whisper。" : "语音转写需另配 OpenAI API Key 或本机 Whisper。"}</small>
+
     </> : <>
     {provider === "OpenAI" && auth && <Row><Button tone="subtle" click={() => choose("ChatGPT")}>使用 ChatGPT 订阅</Button></Row>}
     {provider === "Compatible" && <>
@@ -127,7 +127,7 @@ export function Settings({ state, run, back }: {
     <Entry hint="模型 ID" value={model} change={setModel} />
     <Entry hint={known ? "已保存 · 留空保留" : "API Key"} value={key} secret change={v => {setKey(v);setForget(false);}} />
     {known && <Button tone="subtle" click={() => {setForget(!forget);setKey("");}}>{forget ? "保存后移除密钥 · 撤销" : "移除此服务的密钥"}</Button>}
-    <div className="sub">密钥保存在本机 2P 设置目录，未加密。{state.localVoice ? "语音使用本地 Whisper。" : "语音转写单独使用 OpenAI API。"}</div>
+    <div className="sub">密钥保存在本机 2P 设置目录，未加密。</div>
     </>}
     {provider !== "Claude" && (!plan || account?.allowed) && <>
       <div className="title">推理强度</div>
@@ -135,6 +135,7 @@ export function Settings({ state, run, back }: {
         <Button key={i} tone={effort === value ? "active" : ""} click={() => setEffort(value)}>{["默认", "低", "中", "高"][i]}</Button>)}</Row>
       <small>推理强度需模型支持。遇到兼容问题请选择默认。</small>
     </>}
+    <Row><Button tone="subtle" click={openVoice}>语音设置</Button></Row>
     <div className="title">开发项目</div>
     <Entry hint="Projects/demo" value={project} change={setProject} />
     <div className="sub">填家目录下已有的项目文件夹。开发模式会将项目指令、读取的源码和工具结果发给所选服务。命令以当前用户运行，可访问整个主机。</div>

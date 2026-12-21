@@ -4,7 +4,7 @@
 
 ## 功能对照
 
-| 能力 | 0.1.0-alpha.3 | 后续验收 |
+| 能力 | 0.1.0-alpha.4 | 后续验收 |
 | --- | --- | --- |
 | 循环与流式显示 | 自有 Python 异步循环，SSE、按顺序执行多工具、取消、429/服务错误重试、插话与排队 | 超长上下文溢出恢复、按模型动态预算、挂起与重连 |
 | 内置工具 | read、write、edit、bash、ls、find、grep。文本读取、字面搜索、glob、精确替换，写入和命令需逐条审批 | 大文件分页、正则、更多图像格式、与 Pi 工具参数兼容性测试 |
@@ -13,6 +13,7 @@
 | 账号 | [ChatGPT 登录](https://developers.openai.com/siwc/token-sharing-open-source)、多账号、自动续期、退出，另有 API Key 和无密钥本机兼容端点 | 真机浏览器与真实授权待测。Claude、Grok 和 Antigravity 只采用提供商明确开放给第三方的接入方式。Gemini API 与 Antigravity 订阅分别处理 |
 | 资源 | 项目根 AGENTS.md、按名称调用 SKILL.md、参数模板、@文件、!命令 | 分层指令、技能元数据发现、包管理、扩展事件、可注册工具及主题 |
 | 交互 | 原生 Decky 侧栏、手柄、语音、手动游戏截图、当前游戏元数据，另有开发用交互式命令行、单次文本 / JSON、标准输入输出 RPC 和可导入的 Agent 类 | 完整 SDK、CLI 和 RPC 的协议兼容与事件流、扩展 UI。不会引入桌面全屏终端依赖 |
+| 本机语音 | 内置 whisper.cpp，按需下载多语言 Base / Small Q5，校验、切换和删除，游戏名和项目名提示，低优先级 CPU 两线程或 Vulkan 优先，确认后填草稿 | 真机输入、短句准确率、延迟和帧时间，休眠与唤醒 |
 | 安全与性能 | 指定项目、敏感路径限制、审批 ID、防止审批期间常规文件被改写、进程组超时、nice 和两线程构建提示 | 更强的进程隔离、减少大项目 IO、功耗和帧时间真机测量 |
 
 游戏名称和 AppID 来自 SteamUIStore。模型可基于已有知识或主动提供的截图答题。本版没有在线攻略检索、自动读游戏内存、常驻录屏或后台监听麦克风。
@@ -31,6 +32,8 @@ RPC 每行一个 JSON 请求，每行返回一个带 state 或 error 的结果�
 ~~~
 
 ChatGPT 登录由 chatgpt_login 发起，省略 account 会创建新注册。系统浏览器只需打开 state.chatgpt.link 指向的临时本机地址。不要把链接写入日志。轮询 state.chatgpt.action 直到为空，读取 accounts 中的账号和可用模型，通过 settings 提交 provider=ChatGPT、account 和 model。chatgpt_cancel 取消等待，chatgpt_models 刷新模型，chatgpt_logout 退出指定账号。不同插件或 CLI 实例请使用各自的设置目录。
+
+语音入口由 voice.py 管理。读取 state.voice 检查 ready、installed、downloading 和 received。voice_download 使用 model=base 或 small，完成后自动启用。voice_cancel 取消下载，voice_delete 删除托管模型。voice_set 可更改 model、language（zh、en、auto）与 device（cpu、vulkan）。设置 model=cloud 需要独立的 OpenAI API Key。record 在启动时固定转写路径，传入 game 供本机识别提示使用。discard 丢弃，transcribe 返回 draft，二者都不会向对话发送消息。
 
 这些接口由 2P 自行定义。没有实现 Pi RPC 的线协议兼容。开发工具不作为插件依赖安装。
 

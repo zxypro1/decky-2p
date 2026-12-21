@@ -4,12 +4,12 @@
 
 ## 安装
 
-1. 在桌面模式将 2P-0.1.0-alpha.3.zip 和同名 .zip.sha256.txt 存进 Downloads。
+1. 在桌面模式将 2P-0.1.0-alpha.4.zip 和同名 .zip.sha256.txt 存进 Downloads。
 2. 打开 Konsole，校验文件。出现 OK 后建立一个空白项目目录，方便测试文件写入。
 
    ~~~bash
    cd ~/Downloads
-   sha256sum -c 2P-0.1.0-alpha.3.zip.sha256.txt
+   sha256sum -c 2P-0.1.0-alpha.4.zip.sha256.txt
    mkdir -p ~/Projects/2p-demo
    ~~~
 3. 回到游戏模式，在 Decky 设置启用开发者模式，从开发者页选择本地 ZIP 安装，确认插件名是 2P。
@@ -17,15 +17,34 @@
 
    ~~~bash
    folder="$(mktemp -d)"
-   cp ~/Downloads/2P-0.1.0-alpha.3.zip "$folder/"
+   cp ~/Downloads/2P-0.1.0-alpha.4.zip "$folder/"
    python3 -m http.server 8765 --bind 127.0.0.1 --directory "$folder"
    ~~~
 
-   在开发者页「从 URL 安装」填入 http://127.0.0.1:8765/2P-0.1.0-alpha.3.zip 。
+   在开发者页「从 URL 安装」填入 http://127.0.0.1:8765/2P-0.1.0-alpha.4.zip 。
+
+## 本机语音
+
+1. 新装后不填密钥，按 Y。第一次下载 Base Q5 时点取消，确认没有启用未完成的模型。重试，等校验成功，按 B 返回。可用 L2 / R2 在语音设置里翻页。
+2. 断网后按 Y，说「请帮我看看这个游戏的下一关怎么过」，按 B 丢弃。再试一次，按 Y 转写。核对草稿、原有文字和手动附图，确认没有发出消息。另试收起侧栏、录满 30 秒、休眠唤醒，以及在开发模式下说出项目名。
+3. 从「更多 → 语音设置」切换到自动识别或 Small Q5，重启插件确认设置仍在。删除当前模型后按 Y，应回到设置页。已保存的 OpenAI API Key 不会让录音自动走云端。
+4. 在同一游戏场景用同一句话比较 Base / Small、CPU / Vulkan。分别记下按 Y 到出现文字的时间、识别错误和游戏帧时间变化。Vulkan 优先不保证使用 GPU。发生卡顿或转写失败先切回 CPU。
+5. 卸载前可在语音设置里先删掉托管模型。插件目录之外的语音文件可能在卸载后保留。请保留个人模型和其他项目文件。
+
+### 离线安装模型
+
+如果 Deck 无法访问 Hugging Face，在可访问的设备上下载下表的原文件。保持文件名不变，放到 Deck 上的 `~/.local/share/2p/models/`，重新打开侧栏并选择「启用」。首次使用会核对 SHA-256。不要把下载页面的 HTML 当成模型。兼容旧版的自备 GGML 模型放在 `~/.local/share/2p/whisper.bin`，需自行确认来源和完整性。
+
+| 模型 | 文件 | SHA-256 |
+| --- | --- | --- |
+| Base Q5 | [ggml-base-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin) | `422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898` |
+| Small Q5 | [ggml-small-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin) | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
+
+提示没有录到声音时，检查 SteamOS 麦克风输入和静音设置，并确认能运行 `parec` 或 `pw-record`。若缺少 whisper-cli，先确认安装的是完整 ZIP。桌面模式下可运行 `~/homebrew/plugins/2P/bin/whisper-cli --help` 检查启动错误。不要为插件关闭系统只读保护。
 
 ## 验证 ChatGPT 登录
 
-1. 如果从 alpha.2 升级，确认原有 API Key 仍显示「已保存」，原服务的历史能打开。测试时不需要重新输入旧密钥。
+1. 如果从 alpha.2 或 alpha.3 升级，确认原有 API Key 仍显示「已保存」，原服务的历史能打开。测试时不需要重新输入旧密钥。
 2. 「更多 → 设置 → ChatGPT → 使用 ChatGPT 继续」。第一次点「取消登录」，确认浏览器原链接失效。重新发起授权，在同一台 Deck 上登录，勾选允许使用订阅。未自动跳转时可重开浏览器，或在本机打开临时链接。不要在手机上打开。切换桌面模式如果导致插件重启，请在桌面大屏幕模式重新发起。
 3. 返回侧栏，确认首次提示、账号和模型列表。选择模型并保存。输入框上方应显示订阅标记。可在「管理用量」查看使用限制。真实发送消息会消耗额度，先用无隐私内容的短消息测试。
 4. 重开面板、重新加载插件、休眠并唤醒后分别确认当前账号和模型。超过一小时后再次发消息以检查续期。不同账号的历史应互相隔离。

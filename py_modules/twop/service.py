@@ -1,26 +1,26 @@
 """The same small command surface powers Decky and local JSON-lines clients."""
 import asyncio
-import shutil
+from pathlib import Path
 from uuid import uuid4
 
 from .agent import Agent, game_context
 from . import media, resources
+from .voice import Voice
 
 
 class Service:
     def __init__(self, home, directory, notify=None):
         self.agent = Agent(home, directory, notify)
         self.rec = media.Recorder()
-        binary = shutil.which("whisper-cli")
-        model = self.agent.home / ".local/share/2p/whisper.bin"
-        self.local = (binary, model) if binary and model.is_file() else None
+        self.voice = Voice(self.agent.home, self.agent.journal.directory)
+        self.recording = None
         self.attachment = None
         self.lock = asyncio.Lock()
 
     async def close(self):
         self.attachment = None
-        await self.rec.finish()
-        await self.agent.cancel()
+        self.recording = None
+        await asyncio.gather(self.rec.close(), self.agent.cancel(), self.voice.close())
         await self.agent.accounts.close()
 
     async def request(self, req):
@@ -34,6 +34,7 @@ class Service:
         op, a = req["op"], self.agent
         game = game_context(req.get("game"))
         extra = {}
+        voice_key = a.config["profiles"].get("OpenAI", {}).get("key")
         if isinstance(op, str) and op.startswith("chatgpt_"):
             if a.busy:
                 raise ValueError("请先停止当前任务")
@@ -84,16 +85,27 @@ class Service:
             extra["attachment"] = {"id": ident, "src": image, "game": game["id"]}
         elif op == "remove":
             self.attachment = None
-        elif op in ("record", "transcribe", "discard"):
-            key = self.local or a.config["profiles"].get("OpenAI", {}).get("key")
+        elif isinstance(op, str) and op.startswith("voice_"):
+            if self.rec.task and op != "voice_cancel":
+                raise ValueError("请先完成录音")
+            await self.voice.command(req, voice_key)
+        elif op == "record":
+            # Freeze destination and context for this recording, including during downloads.
+            route = await self.voice.route(voice_key)
+            project = Path(a.config["workspace"]).name if a.dev else ""
+            prompt = media.hint(game.get("name"), project, self.voice.options["language"])
+            await self.rec.start()
+            self.recording = (route, self.voice.options["language"], self.voice.options["device"], prompt)
+        elif op in ("transcribe", "discard"):
+            recording, self.recording = self.recording, None
             if op == "discard":
                 await self.rec.finish()
-            elif not key:
-                raise ValueError("语音转写需要单独配置 OpenAI API Key")
-            elif op == "record":
-                await self.rec.start()
+            elif recording:
+                extra["draft"] = await self.rec.finish(*recording)
             else:
-                extra["draft"] = await self.rec.finish(key)
+                raise ValueError("没有待转写的录音")
         elif op != "state":
             raise ValueError("未知操作")
-        return {"state": {**a.snapshot(int(req.get("offset", 0))), "localVoice": bool(self.local)}, **extra}
+        voice = self.voice.snapshot(a.config["profiles"].get("OpenAI", {}).get("key"))
+        local = isinstance(self.recording[0], tuple) if self.recording else voice["ready"] and voice["source"] != "cloud"
+        return {"state": {**a.snapshot(int(req.get("offset", 0))), "voice": voice, "localVoice": local}, **extra}

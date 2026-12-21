@@ -27,6 +27,12 @@ export type Plan = {
 export type State = {
   chatgpt: Plan;
   localVoice: boolean;
+  voice: {
+    source: string; device: "cpu" | "vulkan"; language: "auto" | "zh" | "en";
+    available: boolean; ready: boolean; installed: string[];
+    sizes: Record<string, number>; downloading: string; received: number;
+    stopping: boolean; notice: string; error: string;
+  };
   phase: Phase;
   busy: boolean;
   status: string;

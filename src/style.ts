@@ -64,4 +64,12 @@ export const style = `
 .twoP .intro{padding:13px 0;font-size:15px;line-height:1.6}
 .twoP .intro b{color:#ffb28c;font-size:18px}
 .twoP .blank{height:5px}
+.twoP .voicePage{max-height:var(--space,100vh);overflow-y:auto;scrollbar-width:thin}
+.twoP .voiceStatus{color:var(--blue);margin:9px 0}
+.twoP .voiceCard.selected{box-shadow:inset 3px 0 var(--ember)}
+.twoP .voiceCard .row{margin-bottom:0}
+.twoP .voiceHeading{display:flex;align-items:center;justify-content:space-between;font-size:15px}
+.twoP .voiceHeading span{font-size:12px;color:var(--ember)}
+.twoP .voiceTrack{background:#304356;height:5px;margin-top:8px;border-radius:4px;overflow:hidden}
+.twoP .voiceTrack>div{height:100%;background:var(--ember)}
 `;
