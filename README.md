@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="assets/idle.png" width="80" alt="2P">
   <h1>2P (Player Two)</h1>
   <p>An AI assistant for game help and coding in the Steam Deck sidebar.</p>
   <p><a href="https://github.com/zxypro1/decky-2p/releases/download/v0.1.2/2P-0.1.2.zip">Download v0.1.2</a> · <a href="docs/wiki/Home.md">English guide</a> · <a href="docs/wiki/Home-zh-CN.md">简体中文使用手册</a></p>
