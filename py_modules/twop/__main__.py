@@ -1,4 +1,4 @@
-"""Optional desktop test console. Never started by the plugin."""
+"""Standalone CLI and JSON-lines interface for local development."""
 import argparse
 import asyncio
 import json

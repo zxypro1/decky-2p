@@ -5,6 +5,7 @@ import hashlib
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -110,7 +111,12 @@ class Flow(unittest.IsolatedAsyncioTestCase):
                     if fixture.fault == "quota":
                         return self.send(dict(error=dict(code="subscription_sharing_usage_limit_exceeded",
                                                          message="PRIVATE_SERVER_DETAIL")), 429)
-                    if len(fixture.requests) == 1 and "tools" in body:
+                    if fixture.fault == "game-screen" and any(
+                            t["name"] == "read_game_screen" for t in body.get("tools", [])):
+                        call = dict(type="function_call", name="read_game_screen",
+                                    call_id=f"screen_{len(fixture.requests)}", arguments="{}")
+                        self.send(sse(completed(call)))
+                    elif len(fixture.requests) == 1 and any(t["name"] == "project" for t in body.get("tools", [])):
                         call = dict(type="function_call", name="write", namespace="project",
                                     call_id="call_1", arguments='{"path":"demo.txt","content":"2P"}')
                         self.send(sse(dict(type="response.output_item.done", item=call),
@@ -127,6 +133,8 @@ class Flow(unittest.IsolatedAsyncioTestCase):
                 assert self.path == "/api/accounts/oauth/token"
                 fixture.forms.append(form)
                 assert form["resource"] == oidc.API and "client_secret" not in form
+                if fixture.fault == "unsupported_country_region_territory":
+                    return self.send(dict(error=dict(code=fixture.fault)), 403)
                 if form["grant_type"] == "authorization_code":
                     assert fixture.redirect == form["redirect_uri"]
                     assert fixture.challenge == b64(hashlib.sha256(form["code_verifier"].encode()).digest())
@@ -157,7 +165,8 @@ class Flow(unittest.IsolatedAsyncioTestCase):
             fake = urllib.request.Request(f"http://127.0.0.1:{server.server_port}" + url.path, req.data, req.headers)
             return opener.open(fake, timeout=timeout)
 
-        self.enterContext(patch("urllib.request.build_opener")).return_value.open.side_effect = local
+        self.request = self.enterContext(patch("urllib.request.build_opener")).return_value.open
+        self.request.side_effect = local
 
     def start(self):
         self.service = Service(self.root, self.directory)
@@ -192,6 +201,15 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         result = await browse(self.redirect + "?" + urlencode(dict(state=q["state"], **params)))
         self.assertIn("200 OK", result)
         self.assertNotIn("SECRET", result)
+        headers, body = result.split("\r\n\r\n", 1)
+        self.assertIn("Content-Type: text/html; charset=utf-8", headers)
+        self.assertIn(f"Content-Length: {len(body.encode())}\r\n", headers)
+        self.assertIn("Cache-Control: no-store", headers)
+        self.assertIn("default-src 'none'", headers)
+        self.assertIn("2P 已收到登录回调", body)
+        self.assertIn("background:#101a24;color:#eef4fb", body)
+        self.assertNotIn(q["state"], result)
+        self.assertNotIn("<script", body)
         await self.accounts.task
         with self.assertRaises(OSError):
             await browse(self.redirect)
@@ -206,6 +224,36 @@ class Flow(unittest.IsolatedAsyncioTestCase):
 
     async def enable(self, ident, mode="chat"):
         return await self.rpc("settings", provider="ChatGPT", account=ident, model="model-1", mode=mode, workspace="demo")
+
+    async def test_region_denial_closes_login_and_does_not_exchange_code(self):
+        auth = await self.finish(await self.begin(), error="unsupported_country_region_territory")
+        self.assertEqual(auth["notice"], oidc.REGION_ERROR)
+        self.assertFalse(auth["accounts"])
+        self.assertFalse(auth["link"])
+        self.assertFalse(self.forms)
+
+    async def test_token_tls_failure_names_step_without_leaking_exception(self):
+        self.request.side_effect = urllib.error.URLError(ssl.SSLCertVerificationError("PRIVATE"))
+        auth = await self.finish(await self.begin(), code="SECRET", client_id="issued")
+        self.assertIn("兑换授权码", auth["notice"])
+        self.assertIn("TLS 证书", auth["notice"])
+        self.assertNotIn("PRIVATE", str(auth))
+        self.assertFalse(auth["accounts"])
+        self.assertEqual(self.request.call_count, 1)
+
+    async def test_invalid_callback_has_visible_private_error_page(self):
+        await self.begin()
+        result = await browse(self.redirect + "?state=bad&code=SECRET")
+        self.assertIn("400 Bad Request", result)
+        self.assertIn("无效或已过期", result)
+        self.assertNotIn("SECRET", result)
+        self.assertEqual(self.accounts.action, "login")
+
+    async def test_region_error_from_token_endpoint_is_actionable(self):
+        self.fault = "unsupported_country_region_territory"
+        auth = await self.finish(await self.begin(), code="demo", client_id="issued")
+        self.assertEqual(auth["notice"], oidc.REGION_ERROR)
+        self.assertFalse(auth["accounts"])
 
     def test_id_token_validation(self):
         keys = [self.identity.key]
@@ -261,7 +309,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         await self.rpc("send", text="private chat", game=dict(id=42, name="Toy game"))
         await self.agent.task
         self.assertIn("Toy game", self.requests[0]["instructions"])
-        self.assertNotIn("tools", self.requests[0])
+        self.assertEqual([t["name"] for t in self.requests[0]["tools"]], ["read_game_screen"])
         self.assertFalse(self.agent.error, self.agent.error)
         self.assertEqual(self.agent.snapshot()["messages"][-1]["text"], "完成")
         self.assertNotIn("PRIVATE_", json.dumps(self.agent.snapshot()) + self.agent.file.read_text() +
@@ -285,12 +333,60 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.assertIn("不一致", result["notice"])
         self.assertFalse(result["accounts"][0]["signed"])
 
+    async def test_game_screen_uses_only_the_current_question_and_one_frame(self):
+        await self.enable(await self.connect())
+        self.fault = "game-screen"
+        shot = "data:image/png;base64,FIXTURE_FRAME"
+        with patch("twop.media.capture", return_value=shot) as capture:
+            await self.rpc("send", text="哪个流派更适合我？", game=dict(id=42, name="Toy game"))
+            await self.agent.task
+            capture.assert_awaited_once_with("42")
+        self.assertEqual(self.agent.phase, "done", self.agent.error)
+        first, follow = self.requests
+        tool, = first["tools"]
+        self.assertEqual((tool["type"], tool["name"]), ("function", "read_game_screen"))
+        self.assertEqual(tool["parameters"]["properties"], {})
+        self.assertNotIn("FIXTURE_FRAME", str(first))
+        self.assertEqual(follow["input"][0]["content"][1], dict(type="input_image", image_url=shot))
+        self.assertEqual(follow["input"][-1]["type"], "function_call_output")
+        self.assertEqual(follow["input"][-1]["call_id"], "screen_1")
+        self.assertNotIn("tools", follow)
+        self.assertNotIn("FIXTURE_FRAME", self.agent.journal.path.read_text() + str(self.agent.snapshot()))
+        await self.rpc("send", text="谢谢")
+        await self.agent.task
+        self.assertNotIn("FIXTURE_FRAME", str(self.requests[-1]))
+        self.assertNotIn("tools", self.requests[-1])
+
+    async def test_chatgpt_assesses_context_before_requesting_a_frame_after_switch(self):
+        await self.enable(await self.connect())
+        self.fault = "game-screen"
+        shots = ["data:image/png;base64,FIRST", "data:image/png;base64,SECOND"]
+        with patch("twop.media.capture", side_effect=shots):
+            await self.rpc("send", text="这关怎么过？", game=dict(id=42, name="First game"))
+            await self.agent.task
+            await self.rpc("send", text="那现在呢？", game=dict(id=43, name="Second game"))
+            await self.agent.task
+        first, first_answer, second, second_answer = self.requests
+        for decision in first, second:
+            self.assertNotIn("base64", str(decision))
+            self.assertIn("read_game_screen", decision["instructions"])
+            self.assertEqual(decision["tools"][0]["name"], "read_game_screen")
+        self.assertEqual(first_answer["input"][-3]["content"][1]["image_url"], shots[0])
+        self.assertEqual(second_answer["input"][-3]["content"][1]["image_url"], shots[1])
+        self.assertNotIn(shots[0], str(second))
+        self.assertNotIn(shots[0], str(second_answer))
+        self.assertIn("expired", str(second["input"]))
+        self.assertIn("switched games", second["instructions"])
+        self.assertIn("Second game", second["instructions"])
+        self.assertNotIn("tools", second_answer)
+        self.assertNotIn("base64", self.agent.journal.path.read_text())
+
     async def test_tool_approval_manual_image_and_game(self):
         await self.enable(await self.connect(), "dev")
         shot = "data:image/png;base64,TESTSHOT"
         game = dict(id=1, name="ExistingGame")
-        with patch("twop.media.capture", return_value=shot):
-            image = (await self.service.request(dict(op="capture", game=game)))["attachment"]["id"]
+        with patch.object(self.service.gallery, "select", return_value=[dict(id="a", game="1", src=shot)]):
+            image = (await self.service.request(dict(op="attach_screenshots", ids=["a"])))["attachment"]["id"]
         await self.rpc("send", text="write file", attachment=image, game=game)
         for _ in range(250):
             if self.agent.pending or not self.agent.busy:

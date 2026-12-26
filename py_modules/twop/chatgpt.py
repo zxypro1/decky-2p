@@ -1,6 +1,7 @@
 """Local ChatGPT registrations, isolated from API keys and from the model's tools."""
 import asyncio
 import json
+import ssl
 import time
 import urllib.error
 import urllib.request
@@ -9,7 +10,7 @@ from uuid import uuid4
 
 from . import oidc
 from .journal import save
-from .providers import NoRedirect
+from .providers import http_opener
 
 INVALID = {"invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
            "refresh_token_invalidated", "refresh_token_reused"}
@@ -22,12 +23,15 @@ class Failure(ValueError):
 
 
 def fetch(url, form=None, bearer=None):
+    step = {oidc.TOKEN: "续期" if form and form.get("grant_type") == "refresh_token" else "兑换授权码",
+            oidc.ISSUER + "/.well-known/jwks.json": "获取签名公钥",
+            oidc.API + "/models": "获取模型列表"}.get(url, "账号请求")
     headers = {"Accept": "application/json"}
     if bearer:
         headers["Authorization"] = "Bearer " + bearer
     req = urllib.request.Request(url, urlencode(form).encode() if form else None, headers)
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=12) as reply:
+        with http_opener().open(req, timeout=12) as reply:
             raw = reply.read(2_000_000)
             if not raw and reply.status == 200 and form and "token_type_hint" in form:
                 return {}
@@ -44,9 +48,18 @@ def fetch(url, form=None, bearer=None):
                     code = code.get("code")
             except (OSError, ValueError, AttributeError):
                 pass
-        raise Failure(f"ChatGPT 授权或模型列表请求失败 · HTTP {exc.code}", str(code)) from None
-    except (OSError, ValueError):
-        raise Failure("无法连接 ChatGPT，请检查网络、系统时间及服务可用性") from None
+        if exc.code == 403 and code == "unsupported_country_region_territory":
+            raise Failure(oidc.REGION_ERROR, code) from None
+        raise Failure(f"ChatGPT {step}失败 · HTTP {exc.code}", str(code)) from None
+    except OSError as exc:
+        cause = getattr(exc, "reason", exc)
+        if isinstance(cause, ssl.SSLCertVerificationError):
+            raise Failure(f"ChatGPT {step}失败 · TLS 证书验证失败，请检查系统时间和证书") from None
+        if isinstance(cause, TimeoutError):
+            raise Failure(f"ChatGPT {step}超时，请检查网络") from None
+        raise Failure(f"ChatGPT {step}失败 · 无法连接服务，请检查网络") from None
+    except ValueError:
+        raise Failure(f"ChatGPT {step}失败 · 服务响应格式无效") from None
 
 
 def grant(form, old, nonce=None):

@@ -1,16 +1,17 @@
-"""Only called on explicit local UI actions. None of these are model tools."""
+"""Game-only frame capture and user-initiated recording and transcription."""
 import asyncio
 import base64
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import urllib.request
 import struct
 from pathlib import Path
 from uuid import uuid4
 
-from .providers import NoRedirect
+from .providers import http_opener
 
 CAP = 3 * 1024 * 1024
 
@@ -32,33 +33,53 @@ def picture(path):
         raise ValueError("仅支持 3 MiB 以内的游戏截图")
     with path.open("rb") as f:
         data = f.read(CAP + 1)
+    return image_url(data)
+
+
+def image_format(data):
     if data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"IEND\xaeB\x60\x82"):
-        mime = "png"
-    elif data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"):
-        mime = "jpeg"
-    else:
-        raise ValueError("截图未就绪")
+        return "png"
+    if data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"):
+        return "jpeg"
+    raise ValueError("截图未就绪")
+
+
+def image_url(data):
+    mime = image_format(data)
     if len(data) > CAP:
         raise ValueError("图片过大")
     return f"data:image/{mime};base64," + base64.b64encode(data).decode("ascii")
 
 
-def recent(home, appid):
-    if not appid.isdecimal() or int(appid) <= 0:
-        raise ValueError("未检测到正在运行的游戏")
-    steam = Path(home) / ".local/share/Steam/userdata"
-    files = [f for f in steam.glob(f"*/760/remote/{appid}/screenshots/*")
-             if f.suffix.lower() in (".jpg", ".jpeg", ".png") and not f.is_symlink()
-             and f.resolve().is_relative_to(steam.resolve())]
-    if not files:
-        raise ValueError("没有当前游戏的截图。请先用 Steam + R1 截图")
-    path = max(files, key=lambda f: f.stat().st_mtime)
-    return picture(path)
+def check_game_focus(appid):
+    # The Quick Access overlay takes input focus (GAMESCOPE_FOCUSED_APP).
+    # Screenshot type 1 captures the base plane, identified by the GFX property.
+    focus = "GAMESCOPE_FOCUSED_APP_GFX"
+    env = session_env()
+    env.setdefault("DISPLAY", ":0")
+    try:
+        result = subprocess.run(
+            ["xprop", "-root", "-notype", focus], env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1, check=True)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("无法确认游戏画面。请用 Steam + R1，再选「本地截图」") from None
+    prop, _, value = result.stdout.strip().partition(b" = ")
+    if prop != focus.encode("ascii") or not value.isdigit():
+        raise ValueError("无法确认游戏画面。请用 Steam + R1，再选「本地截图」")
+    if value.decode("ascii") != appid:
+        raise ValueError("画面已切换，请返回游戏后再问")
 
 
-async def capture():
+async def capture(appid):
     if not shutil.which("gamescopectl"):
-        raise ValueError("系统没有 gamescopectl。请用 Steam + R1，再选择「最近一张」")
+        raise ValueError("系统没有 gamescopectl。请用 Steam + R1，再选择「本地截图」")
+    await asyncio.to_thread(check_game_focus, appid)
+    frame = await _capture_frame()
+    await asyncio.to_thread(check_game_focus, appid)
+    return frame
+
+
+async def _capture_frame():
     with tempfile.TemporaryDirectory(prefix="twop-") as d:
         path = Path(d) / "frame.png"
         proc = await asyncio.create_subprocess_exec(
@@ -79,7 +100,7 @@ async def capture():
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
-    raise ValueError("本次截图失败，请用 Steam + R1，再选「最近一张」")
+    raise ValueError("本次截图失败，请用 Steam + R1，再选「本地截图」")
 
 
 def wave_bytes(pcm):
@@ -141,7 +162,7 @@ def transcribe(key, pcm):
                                  {"Content-Type": f"multipart/form-data; boundary={boundary}",
                                   "Authorization": "Bearer " + key})
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+        with http_opener().open(req, timeout=30) as response:
             return json.load(response)["text"].strip()[:4000]
     except Exception:
         raise ValueError("语音转写失败，请检查 OpenAI API Key 和网络") from None

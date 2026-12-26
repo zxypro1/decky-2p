@@ -1,6 +1,8 @@
 """HTTP adapters. A turn is a text message with zero or more named calls."""
 import asyncio
 import json
+from pathlib import Path
+import ssl
 import threading
 import urllib.error
 import urllib.request
@@ -17,6 +19,17 @@ BASE = {"OpenAI": "https://api.openai.com/v1", "Claude": "https://api.anthropic.
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def http_opener(redirect=None):
+    # Decky's bundled OpenSSL can start with an empty store on SteamOS. Load
+    # system roots only in that case. Keep hostname checks and CERT_REQUIRED.
+    context = ssl.create_default_context()
+    bundle = Path("/etc/ssl/certs/ca-certificates.crt")
+    if not context.cert_store_stats()["x509_ca"] and bundle.is_file():
+        context.load_verify_locations(cafile=str(bundle))
+    return urllib.request.build_opener(redirect or NoRedirect(),
+                                       urllib.request.HTTPSHandler(context=context))
 
 
 def endpoint(cfg):
@@ -46,6 +59,7 @@ def headers(cfg):
 def request(cfg, system, messages, tools, image):
     if cfg["provider"] == "ChatGPT":
         return responses.request(cfg, system, messages, tools, image)
+    images = [image] if isinstance(image, str) else image or []
     history = []
     last = max((i for i, m in enumerate(messages) if m["role"] == "user"), default=-1)
     claude = cfg["provider"] == "Claude"
@@ -55,10 +69,11 @@ def request(cfg, system, messages, tools, image):
         calls = m.get("calls", [])
         if claude:
             parts = [{"type": "text", "text": text}] if text else []
-            if i == last and image:
-                mime, data = image.split(",", 1)
-                parts.insert(0, {"type": "image", "source": {"type": "base64", "data": data,
-                                                             "media_type": mime[5:].split(";")[0]}})
+            if i == last:
+                for src in reversed(images):
+                    mime, data = src.split(",", 1)
+                    parts.insert(0, {"type": "image", "source": {"type": "base64", "data": data,
+                                                                 "media_type": mime[5:].split(";")[0]}})
             if role == "tool":
                 role = "user"
                 parts = [{"type": "tool_result", "tool_use_id": m["call_id"], "content": text or "(empty)"}]
@@ -70,9 +85,9 @@ def request(cfg, system, messages, tools, image):
                 history.append({"role": role, "content": parts})
         else:
             out = {"role": role, "content": text}
-            if i == last and image:
-                out["content"] = [{"type": "text", "text": text},
-                                  {"type": "image_url", "image_url": {"url": image}}]
+            if i == last and images:
+                out["content"] = [{"type": "text", "text": text}]
+                out["content"].extend({"type": "image_url", "image_url": {"url": src}} for src in images)
             if role == "tool":
                 out["tool_call_id"] = m["call_id"]
             if calls:
@@ -171,7 +186,7 @@ def stream(args, delta, stop):
     url, auth, body = request(*args)
     req = urllib.request.Request(url, json.dumps(body).encode(),
                                  {**auth, "Content-Type": "application/json", "Accept": "text/event-stream"})
-    opener = urllib.request.build_opener(NoRedirect())
+    opener = http_opener()
     for n in range(3):
         try:
             with opener.open(req, timeout=40) as res:

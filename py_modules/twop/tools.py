@@ -38,12 +38,49 @@ def project(home, location, protected=()):
     """Only mount a project below HOME, never HOME or 2P's own storage."""
     home = Path(home).resolve()
     location = location.removeprefix("~/")
-    root = (home / location).resolve(strict=True)
+    # The CLI also accepts an absolute path under HOME. Recheck every component
+    # when saving and using a selection: a directory may have become a symlink.
+    rel = Path(location)
+    if rel.is_absolute():
+        if not rel.is_relative_to(home):
+            raise ValueError("请选择家目录内的文件夹")
+        rel = rel.relative_to(home)
+    root = scoped(home, str(rel)).resolve(strict=True)
     if (not root.is_dir() or not root.is_relative_to(home) or root == home
             or any(p.startswith(".") for p in root.relative_to(home).parts)
             or any(root.is_relative_to(p) or p.is_relative_to(root) for p in protected)):
-        raise ValueError("请选择家目录下独立的项目文件夹，例如 Projects/demo")
+        raise ValueError("请选择家目录下独立的项目文件夹")
     return root
+
+
+def folders(home, location, protected, page=0):
+    """List one level for the local picker. No file contents or model calls."""
+    if not isinstance(location, str) or not isinstance(page, int) or page < 0:
+        raise ValueError("目录参数无效")
+    root = scoped(home, location or ".")
+    rel = root.relative_to(home)
+    if (any(p.startswith(".") or not p.isprintable() for p in rel.parts)
+            or any(root.is_relative_to(p) for p in protected)):
+        raise ValueError("此目录不可浏览")
+    names = []
+    with os.scandir(root) as entries:
+        for entry in entries:
+            name = entry.name
+            if (name.startswith(".") or forbidden(name) or not name.isprintable()
+                    or name != name.strip() or root / name in protected):
+                continue
+            try:
+                if entry.is_dir(follow_symlinks=False) and os.access(entry.path, os.R_OK | os.X_OK):
+                    names.append(name)
+            except OSError:
+                continue
+    names.sort(key=lambda name: (name.casefold(), name))
+    size = 5  # Fits the Deck's Quick Access panel with both navigation rows.
+    pages = max(1, (len(names) + size - 1) // size)
+    page = min(page, pages - 1)
+    return dict(path=str(rel) if rel.parts else "", page=page, pages=pages,
+                selectable=root != home and not any(p.is_relative_to(root) for p in protected),
+                names=names[page * size:(page + 1) * size])
 
 
 def scoped(root, rel):

@@ -1,6 +1,6 @@
 {
   "name": "decky-2p",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.1",
   "description": "Player Two — a sidebar coding and game companion for Decky",
   "private": true,
   "type": "module",
@@ -19,6 +19,7 @@
     "@decky/ui": "5.0.4",
     "@types/react": "19.1.1",
     "@types/react-dom": "19.1.1",
+    "marked": "18.4.4",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-test-renderer": "^19.3.1",

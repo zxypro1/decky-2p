@@ -9,22 +9,38 @@ archive="build/whisper-$version.tar.gz"
 src="build/whisper.cpp-$version"
 out="build/whisper-$version"
 mkdir -p build
-if [[ ! -f "$archive" ]]; then
-    curl --fail --location --proto '=https' --retry 2 --output "$archive.part" \
-        "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v$version"
-    echo "$sha  $archive.part" | sha256sum -c -
-    mv "$archive.part" "$archive"
-fi
-echo "$sha  $archive" | sha256sum -c -
-if [[ ! -e "$src/.source-$sha" ]]; then
-    tar xzf "$archive" -C build
-    touch "$src/.source-$sha"
+fetch_source() {
+    local file=$1 dir=$2 hash=$3 repo=$4 tag=$5
+    if [[ ! -f "$file" ]]; then
+        curl --fail --location --proto '=https' --retry 2 --output "$file.part" \
+            "https://codeload.github.com/$repo/tar.gz/refs/tags/$tag"
+        echo "$hash  $file.part" | sha256sum -c -
+        mv "$file.part" "$file"
+    fi
+    echo "$hash  $file" | sha256sum -c -
+    if [[ ! -e "$dir/.source-$hash" ]]; then
+        tar xzf "$file" -C build
+        touch "$dir/.source-$hash"
+    fi
+}
+fetch_source "$archive" "$src" "$sha" ggml-org/whisper.cpp "v$version"
+
+# ggml uses vk::LayerSettingEXT even on machines with no validation layers.
+# Debian 12's loader works, but its Vulkan 1.3.239 headers lack this extension.
+vulkan_args=()
+if ! printf '#include <vulkan/vulkan_core.h>\n#ifndef VK_EXT_layer_settings\n#error old\n#endif\n' \
+        | "${CXX:-c++}" -x c++ -E - >/dev/null 2>&1; then
+    headers=Vulkan-Headers-1.4.309
+    fetch_source "build/$headers.tar.gz" "build/$headers" \
+        437925ada160d86ed763d29dcb9318c1bb0d024d7deaf77bc7c170b8eb6b6f10 \
+        KhronosGroup/Vulkan-Headers v1.4.309
+    vulkan_args+=("-DVulkan_INCLUDE_DIR=$PWD/build/$headers/include")
 fi
 # An upstream archive inside a 2P checkout must not inherit the parent commit ID.
 export GIT_CEILING_DIRECTORIES="$PWD/build"
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$PWD=."
 export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$PWD=."
-cmake -S "$src" -B "$out" -G Ninja \
+cmake -S "$src" -B "$out" -G Ninja "${vulkan_args[@]}" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_SKIP_RPATH=ON -DBUILD_SHARED_LIBS=OFF \
     -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_BUILD_EXAMPLES=ON \
     -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON \

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+const px = (value: string) => Number.parseFloat(value) || 0;
+
 // Decky may render the plugin below a title bar, inside a clipped scroll panel.
 // Only measure the space it gives us. Do not change any Steam layout or scroll styles.
 export function usePanelSpace(active: boolean) {
@@ -7,29 +9,49 @@ export function usePanelSpace(active: boolean) {
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node || !active) return;
-    const clips: HTMLElement[] = [];
-    for (let p = node.parentElement; p; p = p.parentElement) {
-      if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowY)) clips.push(p);
-    }
-    function fit() {
-      if (!node?.offsetWidth) return;
+    // Steam can mount Quick Access in a different window from its 1x1 SharedJSContext.
+    const view = node.ownerDocument.defaultView;
+    if (!view) return;
+    const parents: HTMLElement[] = [];
+    for (let p = node.parentElement; p; p = p.parentElement) parents.push(p);
+    let previous = 0, previousPadding = -1;
+    const fit = () => {
+      if (!node.offsetWidth) return;
       const box = node.getBoundingClientRect();
       const scale = box.width / node.offsetWidth;
       if (scale < 0.1) return;
-      let bottom = window.innerHeight;
-      for (const p of clips) {
-        if (p.clientHeight) bottom = Math.min(bottom, p.getBoundingClientRect().bottom);
+      // Rectangles are in screen pixels. Insets and scroll offsets are in CSS
+      // pixels. Measure from the unscrolled origin even on a return from History.
+      let room = Infinity, below = 0, scrolled = 0, panelPadding = 0;
+      for (const p of parents) {
+        const css = view.getComputedStyle(p);
+        scrolled += p.scrollTop || 0;
+        // Only padding inside the first scrollport is available to draw into.
+        // Keep the scrollport's own insets, borders and margins untouched.
+        const padding = px(css.paddingBottom);
+        if (room === Infinity && css.overflowY === "visible") panelPadding += padding;
+        below += padding + px(css.borderBottomWidth);
+        if (p.clientHeight && /auto|scroll|hidden|clip/.test(css.overflowY)) {
+          room = Math.min(room, (p.getBoundingClientRect().bottom - box.top) / scale - scrolled - below);
+        }
+        below += px(css.marginBottom);
       }
-      const height = Math.floor((bottom - Math.max(0, box.top)) / scale);
-      if (height > 0) node.style.setProperty("--space", height + "px");
-    }
-    const observer = new ResizeObserver(fit);
-    clips.forEach(p => observer.observe(p));
-    window.addEventListener("resize", fit);
+      const top = Math.max(0, box.top / scale + scrolled);
+      const height = Math.floor(Math.min(room, view.innerHeight / scale - top - below));
+      if (height > 0 && (height !== previous || panelPadding !== previousPadding)) {
+        previous = height;
+        previousPadding = panelPadding;
+        node.style.setProperty("--space", height + "px");
+        node.style.setProperty("--panel-padding", panelPadding + "px");
+      }
+    };
+    const observer = new view.ResizeObserver(fit);
+    parents.forEach(p => observer.observe(p));
+    view.addEventListener("resize", fit);
     fit();
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", fit);
+      view.removeEventListener("resize", fit);
     };
   }, [active]);
   return ref;

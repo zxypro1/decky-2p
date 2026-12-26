@@ -11,7 +11,7 @@ export function Button({ children, click, tone = "", disabled }: {
 }
 
 export function Row({ children }: { children: ReactNode }) {
-  return <Focusable className="row" flow-children="horizontal">{children}</Focusable>;
+  return <Focusable className="row" flow-children="row">{children}</Focusable>;
 }
 
 export function Entry({ hint, value, change, secret }: {
@@ -31,8 +31,9 @@ function Picker({ names, index, change }: { names: string[]; index: number; chan
   </Row>;
 }
 
-export function Settings({ state, run, back, openVoice }: {
+export function Settings({ state, run, back, openVoice, openFolders }: {
   state: State; run: (req: Command) => void; back: () => void; openVoice: () => void;
+  openFolders: (path: string, select: (path: string) => void) => void;
 }) {
   const auth = state.chatgpt;
   const first = auth && (auth.focus != null || (state.provider === "OpenAI" && !state.profiles.OpenAI.hasKey));
@@ -50,6 +51,7 @@ export function Settings({ state, run, back, openVoice }: {
   const [base, setBase] = useState(state.profiles[provider].base);
   const [project, setProject] = useState(state.workspace);
   const [effort, setEffort] = useState(state.effort);
+  const [autoScreen, setAutoScreen] = useState(state.autoScreen);
   const [forget, setForget] = useState(false);
   const names = Object.keys(state.profiles);
   const choose = (name: string) => {
@@ -72,6 +74,7 @@ export function Settings({ state, run, back, openVoice }: {
     {auth.action === "login" ? <>
       <b>等待 ChatGPT 授权</b>
       <p>请在这台 Deck 的浏览器中登录，允许 2P 使用订阅。完成后重新打开侧栏。</p>
+      <p>若浏览器提示当前地区不受支持，请取消登录，核对 OpenAI 支持的国家和地区。</p>
       <small>临时链接 5 分钟内有效，仅限本机使用。请勿分享。</small>
       <Row><Button tone="login" click={() => openBrowser(auth.link)}>重新打开浏览器</Button></Row>
       <Row><Button tone="subtle" click={() => setReveal(!reveal)}>{reveal ? "收起链接" : "查看本机登录链接"}</Button></Row>
@@ -85,7 +88,7 @@ export function Settings({ state, run, back, openVoice }: {
     <Row><Button tone="active" click={() => run({op:"chatgpt_welcome"})}>知道了</Button></Row>
     <Button tone="subtle" click={() => openBrowser()}>管理用量 ↗</Button>
   </div>;
-  const save = () => run({op:"settings", provider, effort, workspace:project,
+  const save = () => run({op:"settings", provider, effort, autoScreen, workspace:project,
     ...(plan ? {account:account?.id, model:chosen?.id} : {key, base, model, forget})});
   return <>
     <Row><Button click={back}>返回</Button>
@@ -135,10 +138,17 @@ export function Settings({ state, run, back, openVoice }: {
         <Button key={i} tone={effort === value ? "active" : ""} click={() => setEffort(value)}>{["默认", "低", "中", "高"][i]}</Button>)}</Row>
       <small>推理强度需模型支持。遇到兼容问题请选择默认。</small>
     </>}
+    <div className="title">游戏画面</div>
+    <Row><Button tone={autoScreen ? "active" : ""} click={() => setAutoScreen(true)}>自动读取</Button>
+      <Button tone={autoScreen ? "" : "active"} click={() => setAutoScreen(false)}>关闭</Button></Row>
+    <small>问当前游戏时，2P 可将一帧画面发给所选模型。已选本地截图时只发选中的图片。保存后生效。</small>
     <Row><Button tone="subtle" click={openVoice}>语音设置</Button></Row>
     <div className="title">开发项目</div>
-    <Entry hint="Projects/demo" value={project} change={setProject} />
-    <div className="sub">填家目录下已有的项目文件夹。开发模式会将项目指令、读取的源码和工具结果发给所选服务。命令以当前用户运行，可访问整个主机。</div>
-    <Row><Button click={() => run({ op: "check" })}>离线自检 · 临时写入</Button></Row>
+    <div className="folderPath" dir="ltr">{project ? "~/" + project : "尚未选择项目"}</div>
+    <Row>
+      <Button click={() => openFolders(project, setProject)}>{project ? "更换文件夹" : "选择文件夹"}</Button>
+      {project && <Button tone="subtle" click={() => setProject("")}>清除选择</Button>}
+    </Row>
+    <div className="sub">保存后生效。开发模式会将项目指令、读取的源码和工具结果发给所选服务。命令以当前用户运行，可访问整个主机。</div>
   </>;
 }

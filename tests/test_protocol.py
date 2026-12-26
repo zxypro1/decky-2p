@@ -2,14 +2,16 @@ import asyncio
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import ssl
 import sys
 import tempfile
 from threading import Event, Thread
 import unittest
+import urllib.request
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "py_modules"))
-from twop import providers
+from twop import game_screen, providers, responses, tools
 from twop.agent import Agent, user
 
 
@@ -22,6 +24,31 @@ def delta(obj, end=False):
 
 
 class Protocol(unittest.TestCase):
+    def test_decky_empty_trust_store_uses_system_roots_and_strict_tls(self):
+        bundle = Path("/etc/ssl/certs/ca-certificates.crt")
+        if not bundle.is_file():
+            self.skipTest("SteamOS system CA file not present")
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self.assertEqual(ctx.cert_store_stats()["x509_ca"], 0)
+        with patch.object(ssl, "create_default_context", return_value=ctx):
+            opener = providers.http_opener()
+        self.assertGreater(ctx.cert_store_stats()["x509_ca"], 0)
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+        self.assertTrue(any(isinstance(h, urllib.request.HTTPSHandler) and h._context is ctx
+                            for h in opener.handlers))
+        self.assertTrue(any(isinstance(h, providers.NoRedirect) for h in opener.handlers))
+
+    def test_configured_trust_store_and_model_redirect_policy_are_preserved(self):
+        from twop.voice import ModelRedirect
+        with patch.object(ssl, "create_default_context") as create:
+            ctx = create.return_value
+            ctx.cert_store_stats.return_value = {"x509_ca": 1}
+            opener = providers.http_opener(ModelRedirect())
+            ctx.load_verify_locations.assert_not_called()
+            handlers = [h for h in opener.handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
+            self.assertEqual([type(h) for h in handlers], [ModelRedirect])
+
     def test_stream_and_incomplete(self):
         part = {"index": 0, "id": "c", "function": {"name": "read", "arguments": '{"path":'}}
         lines = sse([delta({"content": "看一下"}), delta({"tool_calls": [part]}),
@@ -79,6 +106,23 @@ class Protocol(unittest.TestCase):
         for url in ("file:///path", "http://example.com/v1", "https://user@host", "https://host/?a=1"):
             with self.assertRaises(ValueError):
                 providers.endpoint({"provider": "Compatible", "base": url})
+
+    def test_screen_tool_is_distinct_from_the_project_namespace(self):
+        specs = [*tools.schemas(), game_screen.SCHEMA]
+        for provider in ("ChatGPT", "Claude", "OpenAI", "Gemini", "Grok", "Compatible"):
+            cfg = dict(provider=provider, model="fixture", key="fixture", access_token="fixture",
+                       base="http://localhost:1234")
+            _, _, body = providers.request(cfg, "system", [user("here?")], specs, None)
+            declared = body["tools"]
+            if provider == "ChatGPT":
+                self.assertEqual([t["type"] for t in declared], ["namespace", "function"])
+                self.assertEqual(declared[0]["name"], "project")
+                self.assertNotIn(game_screen.NAME, [t["name"] for t in declared[0]["tools"]])
+            last = declared[-1]
+            self.assertEqual(last.get("function", last)["name"], game_screen.NAME)
+        with self.assertRaises(ValueError):
+            responses.completed(dict(output=[dict(type="function_call", namespace="project", call_id="1",
+                                                   name=game_screen.NAME, arguments="{}")]))
 
     def test_decky_entry(self):
         import types

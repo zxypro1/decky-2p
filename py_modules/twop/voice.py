@@ -11,6 +11,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from .journal import save
+from .providers import http_opener
 
 MODELS = {
     "base": (59_707_625, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
@@ -168,7 +169,7 @@ class Voice:
             raise ValueError("可用存储空间不足")
         sha = hashlib.sha256()
         req = urllib.request.Request(ROOT + path.name, headers={"User-Agent": "2P-Decky/1"})
-        with urllib.request.build_opener(ModelRedirect()).open(req, timeout=20) as data:
+        with http_opener(ModelRedirect()).open(req, timeout=20) as data:
             if data.status != 200:
                 raise ValueError("下载响应不完整，请重试")
             while not self.cancel.is_set():
@@ -192,7 +193,9 @@ class Voice:
                 await asyncio.to_thread(self.transfer, model, path, output)
             if not self.cancel.is_set():
                 os.replace(temp, path)
-                self.verified[model] = stamp(path)
+                # transfer() checked the HTTP stream. Verify the installed file on
+                # first use even if a same-size rewrite shares the download's timestamp.
+                self.verified.pop(model, None)
                 self.corrupt.pop(model, None)
                 self.update(source=model)
                 self.notice = "下载和校验完成，已启用本地转写"

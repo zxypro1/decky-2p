@@ -92,6 +92,16 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.install())["ready"])
         self.assertEqual(self.v.path("base").read_bytes(), DATA)
 
+    async def test_first_use_hashes_disk_even_with_unchanged_timestamps(self):
+        path = self.v.path("base")
+        stamp = voice.stamp
+        with patch.object(voice, "stamp", side_effect=lambda p: (
+                (1, 2, 3, len(DATA)) if p == path and p.exists() else stamp(p))):
+            await self.install()
+            path.write_bytes(b"?" * len(DATA))
+            with self.assertRaisesRegex(ValueError, "校验失败"):
+                await self.v.route(None)
+
     async def test_cancel_and_unload_do_not_activate_partial_model(self):
         for close in (False, True):
             started, release = Event(), Event()
@@ -173,6 +183,20 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.s.request(dict(op="transcribe")))["draft"],"草稿")
             remote.assert_called_once_with("not-returned", PCM)
         self.assertEqual(manual.read_bytes(), DATA)
+
+    def test_cloud_transcription_request_sends_only_the_confirmed_wav(self):
+        with patch.object(media, "http_opener") as opener:
+            post = opener.return_value.open
+            post.return_value = Response(b'{"text":"  hello  ","languages":[{"code":"en"}]}')
+            self.assertEqual(media.transcribe("fixture", PCM), "hello")
+        req = post.call_args.args[0]
+        self.assertEqual(req.full_url, "https://api.openai.com/v1/audio/transcriptions")
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.get_header("Authorization"), "Bearer fixture")
+        self.assertIn(b'name="model"\r\n\r\ngpt-transcribe\r\n', req.data)
+        self.assertIn(b'name="file"; filename="voice.wav"', req.data)
+        self.assertEqual(req.data.count(media.wave_bytes(PCM)), 1)
+        self.assertNotIn(b"fixture", req.data)
 
     async def test_cli_flags_short_clip_cleanup_silence(self):
         for device in ("cpu","vulkan"):

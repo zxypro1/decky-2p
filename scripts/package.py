@@ -1,6 +1,7 @@
 """Deterministic installable ZIP, tested from an isolated extraction."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,26 +13,44 @@ package = json.loads((root / "package.json").read_text())
 plugin = json.loads((root / "plugin.json").read_text())
 assert plugin["name"] == "2P" and plugin["flags"] == [] and plugin["api_version"] == 1
 assert package["repository"].startswith("https://github.com/") and package["version"]
+lock = json.loads((root / "package-lock.json").read_text())
+assert lock["version"] == lock["packages"][""]["version"] == package["version"]
+assert plugin["author"] == package["author"]
 out = root / "release"
 out.mkdir(exist_ok=True)
 target = out / f"2P-{package['version']}.zip"
-files = ["main.py", "plugin.json", "package.json", "dist/index.js", "THIRD_PARTY.md"]
-files += [str(p.relative_to(root)) for p in (root / "py_modules/twop").glob("*.py")
-          if p.name != "__main__.py"]
+# Allow only runtime code, assets, metadata and dependency notices.
+manifest = {key: package[key] for key in ("name", "version", "description", "author", "repository", "type")}
+files = ["main.py", "plugin.json", "dist/index.js", "THIRD_PARTY.md"]
+modules = ("__init__", "agent", "chatgpt", "gallery", "game_screen", "journal", "media", "oidc",
+           "providers", "resources", "responses", "service", "tools", "voice")
+files += [f"py_modules/twop/{name}.py" for name in modules]
+files += ["py_modules/twop/skills/game-screen/SKILL.md"]
 files += ["dist/assets/" + name + ".png"
           for name in ("idle", "thinking", "working", "waiting", "done", "error")]
 voice = root / "build" / "voice"
 binary = voice / "bin" / "whisper-cli"
 assert binary.is_file(), "Run npm run build:whisper before packaging"
 extras = {"licenses/decky-api.txt": root / "node_modules/@decky/api/LICENSE",
+          "licenses/marked.txt": root / "node_modules/marked/LICENSE",
           "licenses/whisper.cpp.txt": voice / "licenses/whisper.cpp.txt",
           "bin/whisper-cli": binary}
-with zipfile.ZipFile(target, "w") as archive:
-    for f in sorted(files + list(extras)):
-        source = extras.get(f, root / f)
-        item = zipfile.ZipInfo("2P/" + f, (2026, 1, 1, 0, 0, 0))
-        item.external_attr = (0o100755 if f == "bin/whisper-cli" else 0o100644) << 16
-        archive.writestr(item, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+payload = {f: root / f for f in files}
+payload.update(extras)
+payload["package.json"] = None
+
+
+def build(path):
+    with zipfile.ZipFile(path, "w") as archive:
+        for f, source in sorted(payload.items()):
+            if source is None:
+                data = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
+            else:
+                assert source.is_file() and not source.is_symlink(), f"Invalid package input: {f}"
+                data = source.read_bytes()
+            item = zipfile.ZipInfo("2P/" + f, (2026, 1, 1, 0, 0, 0))
+            item.external_attr = (0o100755 if f == "bin/whisper-cli" else 0o100644) << 16
+            archive.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 smoke = """
 import asyncio, sys, types, pathlib
@@ -46,6 +65,8 @@ async def test():
     p = Plugin()
     await p._main()
     state = (await p.request({"op":"state"}))["state"]
+    from twop import game_screen
+    assert state["autoScreen"] and game_screen.NAME in game_screen.SKILL
     assert state["phase"] == "idle" and state["voice"]["available"] and not state["voice"]["ready"]
     assert pathlib.Path(p.service.voice.binary) == home / "bin/whisper-cli"
     proc = await asyncio.create_subprocess_exec(p.service.voice.binary, "--help",
@@ -58,12 +79,19 @@ async def test():
     await p._unload()
 asyncio.run(test())
 """
-with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(target) as archive:
-    assert archive.testzip() is None
-    assert archive.getinfo("2P/bin/whisper-cli").external_attr >> 16 == 0o100755
-    assert not any(name.endswith((".bin", ".part", ".wav", ".jsonl")) for name in archive.namelist())
-    archive.extractall(d)
-    subprocess.run([sys.executable, "-I", "-S", "-c", smoke], cwd=Path(d) / "2P", check=True)
-digest = hashlib.sha256(target.read_bytes()).hexdigest()
-target.with_suffix(".zip.sha256.txt").write_text(f"{digest}  {target.name}\n")
+with tempfile.TemporaryDirectory(dir=out) as d:
+    staged = Path(d) / target.name
+    build(staged)
+    with zipfile.ZipFile(staged) as archive:
+        assert archive.testzip() is None
+        assert archive.namelist() == ["2P/" + f for f in sorted(payload)]
+        assert json.loads(archive.read("2P/package.json")) == manifest
+        assert archive.getinfo("2P/bin/whisper-cli").external_attr >> 16 == 0o100755
+        archive.extractall(d)
+    subprocess.run([sys.executable, "-I", "-S", "-B", "-c", smoke], cwd=Path(d) / "2P", check=True)
+    digest = hashlib.sha256(staged.read_bytes()).hexdigest()
+    checksum = staged.with_suffix(".zip.sha256.txt")
+    checksum.write_text(f"{digest}  {target.name}\n")
+    os.replace(staged, target)
+    os.replace(checksum, out / checksum.name)
 print(target.name, target.stat().st_size, "bytes", digest)

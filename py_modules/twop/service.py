@@ -4,7 +4,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from .agent import Agent, game_context
-from . import media, resources
+from . import media, resources, tools
+from .gallery import Gallery
 from .voice import Voice
 
 
@@ -12,6 +13,7 @@ class Service:
     def __init__(self, home, directory, notify=None):
         self.agent = Agent(home, directory, notify)
         self.rec = media.Recorder()
+        self.gallery = Gallery(self.agent.home)
         self.voice = Voice(self.agent.home, self.agent.journal.directory)
         self.recording = None
         self.attachment = None
@@ -46,6 +48,14 @@ class Service:
                         a.restore()
                         self.attachment = None
                 a.accounts.task.add_done_callback(sync_history)
+        elif op == "folders":
+            result = await asyncio.to_thread(tools.folders, a.home, req.get("path", ""),
+                                             (a.journal.directory,), req.get("page", 0))
+            return {"folders": result}
+        elif op == "screenshots":
+            result = await asyncio.to_thread(self.gallery.page, req.get("page", 0), req.get("size", 4),
+                                             req.get("filter"), req.get("refresh", False))
+            return {"screenshots": result}
         elif op == "settings":
             a.configure(req)
             self.attachment = None
@@ -62,27 +72,31 @@ class Service:
             a.decide(req["id"], req["allow"])
         elif op == "abort":
             await a.cancel()
-        elif op in ("send", "steer", "queue", "check"):
-            text, image = req.get("text", ""), None
+        elif op in ("send", "steer", "queue"):
+            text, image, sources = req.get("text", ""), None, None
             if req.get("attachment"):
-                if (not self.attachment or op != "send" or
-                        (req["attachment"], game.get("id")) != self.attachment[:2]):
-                    raise ValueError("附件已失效或游戏已切换，请重新截图")
-                image = self.attachment[2]
+                if not self.attachment or op != "send" or req["attachment"] != self.attachment[0]:
+                    raise ValueError("附件已失效，请重新选择截图")
+                _, image, sources = self.attachment
                 if text.strip().startswith(("!", "/compact")):
                     raise ValueError("请先移除附件或输入问题")
-            a.start(text or ("请描述这张截图" if image else ""), game, image, op)
+                if not text.strip():
+                    text = "请描述这些截图" if len(sources) > 1 else "请描述这张截图"
+            a.start(text, game, image, op, sources=sources)
             if image:
                 self.attachment = None
-        elif op in ("capture", "recent"):
+        elif op == "attach_screenshots":
             a.idle()
-            if not game:
-                raise ValueError("需要先启动游戏")
-            image = (await media.capture() if op == "capture" else
-                     await asyncio.to_thread(media.recent, a.home, game["id"]))
+            items = await asyncio.to_thread(self.gallery.select, req.get("ids"))
+            names = req.get("names") or {}
+            if not isinstance(names, dict):
+                raise ValueError("游戏信息不正确")
+            sources = [dict(id=item["game"], name=str(names.get(item["game"]) or "App " + item["game"])[:150])
+                       for item in items]
             ident = uuid4().hex
-            self.attachment = (ident, game["id"], image)
-            extra["attachment"] = {"id": ident, "src": image, "game": game["id"]}
+            # Keep the exact bytes previewed, even if a Steam file changes.
+            self.attachment = (ident, [entry["src"] for entry in items], sources)
+            extra["attachment"] = {"id": ident, "items": items}
         elif op == "remove":
             self.attachment = None
         elif isinstance(op, str) and op.startswith("voice_"):
@@ -106,6 +120,6 @@ class Service:
                 raise ValueError("没有待转写的录音")
         elif op != "state":
             raise ValueError("未知操作")
-        voice = self.voice.snapshot(a.config["profiles"].get("OpenAI", {}).get("key"))
+        voice = self.voice.snapshot(voice_key)
         local = isinstance(self.recording[0], tuple) if self.recording else voice["ready"] and voice["source"] != "cloud"
         return {"state": {**a.snapshot(int(req.get("offset", 0))), "voice": voice, "localVoice": local}, **extra}

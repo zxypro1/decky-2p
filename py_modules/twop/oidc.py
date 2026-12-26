@@ -16,6 +16,21 @@ TOKEN = ISSUER + "/api/accounts/oauth/token"
 PLAN = "chatgpt.tokens.use.direct"
 DYNAMIC = "dynamic_agent_client"
 CALLBACK = "/auth/callback"
+REGION_ERROR = "ChatGPT 服务不支持当前地区。请核对 OpenAI 支持的国家和地区。"
+
+
+def callback_page(accepted):
+    # Static content only. Never echo the request URL, code or issuer's error text.
+    title = "2P 已收到登录回调" if accepted else "这次登录请求无效或已过期"
+    detail = "请关闭此页，回到「… → Decky → 2P」查看授权结果。" if accepted else "请回到 2P 重新发起登录。"
+    return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>2P · ChatGPT 登录</title>
+<style>
+body{{margin:0;background:#101a24;color:#eef4fb;font:20px/1.6 sans-serif}}
+main{{max-width:33em;margin:12vh auto;padding:0 6vw}}
+h1{{font-size:1.5em;margin:.4em 0}}b{{color:#ff935f}}p{{margin:.5em 0;color:#c9d9e8}}
+</style></head><body><main><b>2P · PLAYER TWO</b>
+<h1>{title}</h1><p>{detail}</p></main></body></html>""".encode("utf-8")
 
 
 def decode(value):
@@ -101,20 +116,22 @@ class Login:
             line, *headers = raw.decode("ascii").split("\r\n")
             method, path, _ = line.split()
             hosts = [x.partition(":")[2].strip() for x in headers if x.lower().startswith("host:")]
-            status, body = "400 Bad Request", "无效或过期的请求，请回到 2P。"
+            status, body = "400 Bad Request", callback_page(False)
             if method == "GET" and hosts == [self.host] and not self.result.done():
                 if path == self.route:
-                    status, body = "302 Found\r\nLocation: " + self.url, ""
+                    status, body = "302 Found\r\nLocation: " + self.url, b""
                 elif path.startswith(CALLBACK + "?"):
                     args = parse_qs(urlsplit(path).query, keep_blank_values=True, max_num_fields=24)
                     if (args.get("state") == [self.state] and all(len(v) == 1 for v in args.values())
                             and args.get("iss", [ISSUER]) == [ISSUER]):
                         self.result.set_result({k: v[0] for k, v in args.items()})
-                        status, body = "200 OK", "授权页面已结束。请关闭此页，返回 2P 查看登录结果。"
-            writer.write((f"HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                        status, body = "200 OK", callback_page(True)
+            writer.write((f"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n"
+                          f"Content-Length: {len(body)}\r\nX-Content-Type-Options: nosniff\r\n"
                           "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"
-                          "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\n"
-                          "Connection: close\r\n\r\n" + body).encode())
+                          "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; "
+                          "base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\n"
+                          "Connection: close\r\n\r\n").encode("ascii") + body)
             await writer.drain()
         except (ValueError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
             pass
@@ -126,6 +143,8 @@ class Login:
             params = await asyncio.wait_for(self.result, 300)
         finally:
             self.close()
+        if params.get("error") == "unsupported_country_region_territory":
+            raise ValueError(REGION_ERROR)
         if "error" in params:
             raise ValueError("ChatGPT 登录已取消或未获授权")
         client = params.get("client_id", record.get("client_id"))

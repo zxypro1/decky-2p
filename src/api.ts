@@ -4,12 +4,18 @@ import { callable } from "@decky/api";
 export type Phase = "idle" | "thinking" | "working" | "waiting" | "error" | "done";
 export type Mode = "chat" | "dev";
 export type Game = { id: string; name: string };
-export type Attachment = { id: string; src: string; game: string };
+export type Screenshot = { id: string; game: string; time: number; thumb?: string };
+export type ScreenshotPage = { items: Screenshot[]; total: number; page: number; pages: number };
+export type AlbumImage = { id: string; game: string; src: string };
+export type Attachment = { id: string; items: AlbumImage[] };
 export type Message = {
   role: "user" | "assistant" | "tool";
   text: string;
   game?: Game;
   attached: boolean;
+  screenshots?: Game[];
+  screen?: boolean;
+  screenNote?: string;
   tools: string[];
   tokens: number;
 };
@@ -46,6 +52,7 @@ export type State = {
   profiles: Record<string, { hasKey: boolean; model: string; base: string }>;
   provider: string;
   effort: string;
+  autoScreen: boolean;
   workspace: string;
   pending?: { id: string; path: string; detail: string; name: string };
 };
@@ -60,8 +67,22 @@ type Reply = {
   exported?: string;
 };
 export const rpc = callable<[req: Command], Reply>("request");
+export type FolderPage = {
+  path: string; names: string[]; page: number; pages: number; selectable: boolean;
+};
+export const listFolders = callable<[{ op: "folders"; path: string; page: number }],
+  { folders?: FolderPage; error?: string }>("request");
+export const listScreenshots = callable<[{ op: "screenshots"; page: number; size: number; refresh: boolean; filter?: string }],
+  { screenshots?: ScreenshotPage; error?: string }>("request");
 
 type App = { appid?: number; display_name?: string; name?: string };
+export function screenshotGame(id: string) {
+  const steam = window as unknown as { appStore?: { GetAppOverviewByAppID?(id: number): App } };
+  try {
+    const app = steam.appStore?.GetAppOverviewByAppID?.(Number(id));
+    return app?.display_name || app?.name || "App " + id;
+  } catch { return "App " + id; }
+}
 export function currentGame(): Game | undefined {
   const steam = window as unknown as {
     SteamUIStore?: { MainRunningApp?: App; MainRunningAppID?: number };
