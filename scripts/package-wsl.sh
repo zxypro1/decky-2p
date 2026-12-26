@@ -34,6 +34,7 @@ import sys
 
 out = Path(sys.argv[1])
 inputs = ["main.py", "package*.json", "plugin.json", "rollup.config.js", "tsconfig.json",
+          "LICENSE", "LICENSING.md", "BRANDING.md", "licenses/CC-BY-4.0.txt",
           "THIRD_PARTY.md", "assets/*.png", "src/*.ts", "src/*.tsx", "py_modules/twop/*.py",
           "py_modules/twop/skills/*/SKILL.md", "tests/*.py", "tests/*.mjs", "scripts/*.py", "scripts/*.sh"]
 for pattern in inputs:

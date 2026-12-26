@@ -2,7 +2,7 @@
 
 [English](Privacy-and-data.md) · [简体中文](Privacy-and-data-zh-CN.md) · [首页](Home-zh-CN.md)
 
-2P 0.1.3 是独立的 Decky 插件，把本机工具执行和模型服务推理分开处理。插件没有遥测、内置网页搜索或后台持续录屏。
+2P 0.1.4 是独立的 Decky 插件，把本机工具执行和模型服务推理分开处理。插件没有遥测、内置网页搜索或后台持续录屏。
 
 ## 本机工具与模型推理
 
@@ -30,7 +30,17 @@ Agent 循环、文件读取、命令执行、审批、历史记录、目录浏�
 
 设置和历史以未加密方式保存在 `DECKY_PLUGIN_SETTINGS_DIR`（通常为 `~/homebrew/settings/2P`，目录权限 `0700`，文件权限 `0600`），包含 `config.json`、`voice.json`、`chatgpt.json` 和 `sessions.jsonl`。托管语音模型位于 `~/.local/share/2p/models/`，自备的 `~/.local/share/2p/whisper.bin` 不会被修改。导出的对话分支保存在 `Documents/2P`。
 
-退出登录会尝试撤销续期令牌并移除本机凭据，同时保留历史和账号注册对应关系。若断网退出，请在 [ChatGPT settings](https://chatgpt.com/settings/usage) 中断开连接。`Local Whisper` 失败时不会切换到云端。旧版云端转写用户需在 `Voice settings` 重新明确选择 OpenAI API。该模式与 ChatGPT 登录相互独立，会在第二次按 `Y Voice` 时将音频发往 `gpt-transcribe`，按 API Key 计费。卸载插件不会删除插件目录外的文件。
+退出登录会尝试撤销续期令牌并移除本机凭据，同时保留历史和账号注册对应关系。若断网退出，请在 [ChatGPT settings](https://chatgpt.com/settings/usage) 中断开连接。`Local Whisper` 失败时不会切换到云端。旧版云端转写用户需在 `Voice settings` 重新明确选择 OpenAI API。该模式与 ChatGPT 登录相互独立，会在第二次按 `Y Voice` 时将音频发往 `gpt-transcribe`，按 API Key 计费。
+
+## 卸载 2P
+
+Decky 升级插件时也会调用卸载流程。为保留设置和历史记录，2P 把这些数据存放在插件目录之外。
+
+1. 停止正在进行的任务、录音和模型下载。如需解除 ChatGPT 授权，请联网后逐个选择「退出账号」。如需释放模型占用的空间，可在「语音设置」中删除下载的模型。
+2. 在 Decky 设置中卸载 2P。此操作会移除插件及内置的语音识别程序。
+3. **可选，仅在卸载完成后操作。** 如需清除已保存的密钥、登录信息、偏好和历史记录，请核对路径后只删除 2P 的设置目录，通常是 `~/homebrew/settings/2P`。剩余的托管模型在 `~/.local/share/2p/models/`。
+
+自备的 `~/.local/share/2p/whisper.bin`、`~/Documents/2P` 中导出的对话和项目文件可继续保留。
 
 ## 共用设备与命令风险
 

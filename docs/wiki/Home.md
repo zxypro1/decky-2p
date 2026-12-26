@@ -12,7 +12,7 @@
 6. [Privacy and data](Privacy-and-data.md)
 7. [Troubleshooting](Troubleshooting.md)
 
-2P is an independent Decky plugin for Steam Deck. Local tools run on the Deck, and your chosen model provider runs inference. The assistant replies in your language. Starting in 0.1.3, you can [follow Steam or select English or Simplified Chinese](Getting-started.md#interface-language-in-013). There is no built-in web search or always-on game capture.
+2P is an independent Decky plugin for Steam Deck. Local tools run on the Deck, and your chosen model provider runs inference. The assistant replies in your language. You can [follow Steam or select English or Simplified Chinese](Getting-started.md#interface-language). There is no built-in web search or always-on game capture.
 
 ## 60-second walkthrough
 
@@ -31,3 +31,7 @@
 ## Screen privacy
 
 `Game screen` defaults to `Auto`. When the model calls the screen tool, 2P sends one frame to your provider. To stop automatic captures, open `More`, `Settings`, and `Game screen`, pick `Off`, and press `Save`.
+
+## Reusing this guide
+
+Original text © 2026 zxypro1 and 2P contributors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [how to credit the guide](../../LICENSING.md#documentation) and [how to use the logo and screenshots](../../BRANDING.md).

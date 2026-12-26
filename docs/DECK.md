@@ -2,9 +2,9 @@
 
 Start testing in a single-player game with a working save. Record your SteamOS, Steam Client, and Decky Loader versions along with whether you use an LCD or OLED Deck. Keep real API keys, private chats, and screenshots showing account details out of bug reports.
 
-In 0.1.3, `More` → `Settings` → `Interface language` lets you follow Steam or choose English or Simplified Chinese. If you upgrade with the sidebar open, close and reopen it to load the new interface. The assistant replies in the player's language. Local voice transcription defaults to English on new installs, preserves existing language settings, and supports Chinese and Auto. Model access and billing are separate from local plugin tools. 2P has no built-in web search, no official affiliation with Valve or OpenAI, and no guarantee of free usage or uninterrupted game performance.
+`More` → `Settings` → `Interface language` lets you follow Steam or choose English or Simplified Chinese. If you upgrade with the sidebar open, close and reopen it to load the new interface. The assistant replies in the player's language. Local voice transcription defaults to English on new installs, preserves existing language settings, and supports Chinese and Auto. Model access and billing are separate from local plugin tools. 2P has no built-in web search, no official affiliation with Valve or OpenAI, and no guarantee of free usage or uninterrupted game performance.
 
-See [README](../README.md), [Building from source](BUILD.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.3](RELEASE-0.1.3.md) for companion documentation.
+See [README](../README.md), [Building from source](BUILD.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.4](RELEASE-0.1.4.md) for companion documentation.
 
 ## Prerequisites
 
@@ -14,12 +14,12 @@ See [README](../README.md), [Building from source](BUILD.md), [Scope and develop
 
 ## Installation
 
-1. In Desktop Mode, save `2P-0.1.3.zip` and `2P-0.1.3.zip.sha256.txt` to `~/Downloads`.
+1. In Desktop Mode, save `2P-0.1.4.zip` and `2P-0.1.4.zip.sha256.txt` to `~/Downloads`.
 2. Open Konsole and verify the archive checksum. Continue only after `sha256sum` reports `OK`.
 
 ```bash
 cd ~/Downloads
-sha256sum -c 2P-0.1.3.zip.sha256.txt
+sha256sum -c 2P-0.1.4.zip.sha256.txt
 ```
 
 3. Switch back to Gaming Mode, enable Developer Mode in Decky settings, and install the local ZIP from the Developer tab. Confirm that the plugin name appears as `2P`.
@@ -27,11 +27,11 @@ sha256sum -c 2P-0.1.3.zip.sha256.txt
 
 ```bash
 folder="$(mktemp -d)"
-cp ~/Downloads/2P-0.1.3.zip "$folder/"
+cp ~/Downloads/2P-0.1.4.zip "$folder/"
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$folder"
 ```
 
-Enter `http://127.0.0.1:8765/2P-0.1.3.zip` in the Developer tab under `Install from URL`.
+Enter `http://127.0.0.1:8765/2P-0.1.4.zip` in the Developer tab under `Install from URL`.
 
 ## Local voice
 
@@ -41,7 +41,7 @@ Local voice models are optional downloads handled separately from cloud inferenc
 2. Disconnect from the network, press Y, and say a short test sentence such as "Please help me figure out how to clear the next level in this game." Press B to discard. Record again and press Y to transcribe. Check the draft text, any existing text, and manual attachments, and confirm that no message was sent. Also test closing `…` while recording, hitting the 30-second limit, sleep and wake, and saying a project name in `Code` mode.
 3. Open `More`, go to `Voice settings`, switch the language to `Auto` or select Small Q5, and reload the plugin to verify that settings persist. Delete the active model and press Y to confirm that 2P returns to `Voice settings`. A saved OpenAI API key never routes local recordings to the cloud automatically.
 4. In the same game scene, compare Base Q5 and Small Q5 on both CPU and Vulkan using the same phrase. Record the delay between pressing Y and text appearing, any transcription errors, and any frame-time changes. Preferring Vulkan does not guarantee GPU execution. Switch back to CPU if you see stutters or transcription failures.
-5. Before uninstalling, you can delete managed models from `Voice settings`. Voice files stored outside the plugin directory can remain after uninstall. Keep any personal models and project files that you still need.
+5. To remove the plugin, follow the [uninstall guide](wiki/Privacy-and-data.md#uninstalling-2p). It explains how to remove saved accounts, history, and optional models separately.
 
 If 2P reports that no audio was captured, check SteamOS microphone input and mute settings, and confirm that `parec` or `pw-record` runs on the Deck. If `whisper-cli` is missing, verify that you installed the full ZIP. In Desktop Mode, run `~/homebrew/plugins/2P/bin/whisper-cli --help` to inspect startup errors. Leave SteamOS read-only protection enabled.
 
@@ -56,14 +56,17 @@ When the Deck cannot reach Hugging Face, download the original file below on ano
 
 ## Verification
 
+- Version 0.1.4 passed 79 Python tests and 20 frontend tests. Two packaging runs produced identical ZIPs. The runtime files match v0.1.3 byte for byte. The hardware checks below apply to the versions listed.
 - Version 0.1.3 passed 79 Python tests and 20 frontend tests. A Steam Deck upgraded from 0.1.2 with its ChatGPT connection, current chat, and Whisper preferences intact. After reopening Quick Access, the sidebar followed Steam's `schinese` setting. Switching to English in the sidebar, choosing Simplified Chinese in full screen, and returning to System worked without restarting Steam. The sign-in callback was tested offline.
+- In Gaming Mode, the player opened 2P and returned using only the controller. With 2P idle, Decky uninstalled the plugin. The panel and plugin directory disappeared. Reinstalling the verified v0.1.3 ZIP through Decky restored all 30 files byte for byte. ChatGPT stayed linked and local Whisper was ready. Settings, history, and model file metadata were unchanged.
+- In a separate temporary home on the same Deck, the verified files started with no accounts, history, or installed voice models. The interface followed the system language, voice recognition defaulted to English, and the backend reached idle and shut down cleanly. The test used a stand-in for the Decky entry point and removed its temporary files. The live Decky reinstall retained the existing profile.
 - On December 27, 2026, a Steam Deck OLED upgraded from v0.1.1 to v0.1.2 via Decky Loader from the verified ZIP. ChatGPT still reported as linked, and the existing local Whisper Chinese setting and readiness survived. All 76 Python tests and 17 frontend tests passed.
 - The sidebar measured 300 x 390 CSS pixels with a 231 px message height, or 270 px when expanded. Normal, expanded, and full screen layouts each kept the input box, Y Voice, and ☰ Send visible with no outer scrolling. Simulated D-pad events on the physical Deck reached Full screen, More, History, and the workspace, and focus returned to Full screen.
 - A simulated Menu press sent the local `/tree` command in each layout, cleared that draft, and left history unchanged. No live model calls ran during this check. Older test records below refer to previous versions only.
 
-### Checking interface languages in 0.1.3
+### Checking interface languages
 
-After installing `2P-0.1.3.zip`, reopen Quick Access and check both languages before moving to the full checklist.
+After installing `2P-0.1.4.zip`, reopen Quick Access and check both languages before moving to the full checklist.
 
 - In `More` → `Settings` → `Interface language`, verify that `System` follows Steam. Choose `简体中文` in the sidebar, switch to `English` in full screen, and reopen the panel to verify the saved choice. Check the sign-in page and controller hints for truncated labels.
 - Verify that a new install defaults local voice to English, while an upgrade keeps any previously saved Chinese or `Auto` language choice.

@@ -1,4 +1,5 @@
 """Deterministic installable ZIP, tested from an isolated extraction."""
+import argparse
 import hashlib
 import json
 import os
@@ -8,20 +9,38 @@ import sys
 import tempfile
 import zipfile
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--repo", default=os.getenv("GITHUB_REPOSITORY", "zxypro1/decky-2p"),
+                    help="Expected release repository in owner/name form")
+parser.add_argument("--tag", default=os.getenv("GITHUB_REF_NAME") if os.getenv("GITHUB_REF_TYPE") == "tag" else None,
+                    help="Expected release tag, with or without the v prefix")
+args = parser.parse_args()
+
 root = Path(__file__).resolve().parents[1]
 package = json.loads((root / "package.json").read_text())
 plugin = json.loads((root / "plugin.json").read_text())
 assert plugin["name"] == "2P" and plugin["flags"] == [] and plugin["api_version"] == 1
-assert package["repository"].startswith("https://github.com/") and package["version"]
+version = package["version"]
+if not version or plugin.get("version", version) != version:
+    parser.error("plugin.json and package.json must identify the same version")
+if args.tag is not None and args.tag.removeprefix("v") != version:
+    parser.error(f"Release tag {args.tag!r} does not match package.json version {version}")
+if package["repository"].casefold() != f"https://github.com/{args.repo}".casefold():
+    parser.error(f"Set package.json repository to https://github.com/{args.repo}")
+if not plugin["author"].strip() or not plugin["publish"]["description"].strip():
+    parser.error("Provide the plugin author and a description")
 lock = json.loads((root / "package-lock.json").read_text())
-assert lock["version"] == lock["packages"][""]["version"] == package["version"]
+if package.get("license") != "GPL-3.0-only" or lock["packages"][""].get("license") != package["license"]:
+    parser.error("Set the 2P license to GPL-3.0-only in both package.json and package-lock.json")
+assert lock["version"] == lock["packages"][""]["version"] == version
 assert plugin["author"] == package["author"]
 out = root / "release"
 out.mkdir(exist_ok=True)
-target = out / f"2P-{package['version']}.zip"
-# Allow only runtime code, assets, metadata and dependency notices.
-manifest = {key: package[key] for key in ("name", "version", "description", "author", "repository", "type")}
-files = ["main.py", "plugin.json", "dist/index.js", "THIRD_PARTY.md"]
+target = out / f"2P-{version}.zip"
+# Allow only runtime code, assets, metadata and licensing notices.
+manifest = {key: package[key] for key in ("name", "version", "description", "author", "license", "repository", "type")}
+notices = ["LICENSE", "LICENSING.md", "BRANDING.md", "licenses/CC-BY-4.0.txt", "THIRD_PARTY.md"]
+files = ["main.py", "plugin.json", "dist/index.js", *notices]
 modules = ("__init__", "agent", "chatgpt", "gallery", "game_screen", "journal", "media", "oidc",
            "providers", "resources", "responses", "service", "tools", "voice")
 files += [f"py_modules/twop/{name}.py" for name in modules]
@@ -85,7 +104,11 @@ with tempfile.TemporaryDirectory(dir=out) as d:
     with zipfile.ZipFile(staged) as archive:
         assert archive.testzip() is None
         assert archive.namelist() == ["2P/" + f for f in sorted(payload)]
+        assert json.loads(archive.read("2P/plugin.json")) == plugin
         assert json.loads(archive.read("2P/package.json")) == manifest
+        for name in notices:
+            notice = archive.read("2P/" + name)
+            assert notice.strip() and notice == (root / name).read_bytes(), name
         assert archive.getinfo("2P/bin/whisper-cli").external_attr >> 16 == 0o100755
         archive.extractall(d)
     subprocess.run([sys.executable, "-I", "-S", "-B", "-c", smoke], cwd=Path(d) / "2P", check=True)

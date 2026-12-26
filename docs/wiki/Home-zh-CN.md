@@ -12,7 +12,7 @@
 6. [隐私与数据](Privacy-and-data-zh-CN.md)
 7. [故障排查](Troubleshooting-zh-CN.md)
 
-2P 是一款面向 Steam Deck 的独立 Decky 插件。本地工具运行在 Deck 上，模型推理由你选择的模型服务完成。助手会用你提问的语言回复。从 0.1.3 起，界面[默认跟随 Steam，也可以手动选择简体中文或英文](Getting-started-zh-CN.md#013-的界面语言)。插件不内置网页搜索，也不会持续录屏。
+2P 是一款面向 Steam Deck 的独立 Decky 插件。本地工具运行在 Deck 上，模型推理由你选择的模型服务完成。助手会用你提问的语言回复。界面[默认跟随 Steam，也可以手动选择简体中文或英文](Getting-started-zh-CN.md#界面语言)。插件不内置网页搜索，也不会持续录屏。
 
 ## 60 秒上手
 
@@ -31,3 +31,7 @@
 ## 画面隐私提示
 
 `Game screen`（游戏画面）默认设为 `Auto`（自动）。模型调用读取工具时，2P 会将一帧游戏画面发送给当前服务。如需关闭自动读取，请依次进入 `More`、`Settings` 和 `Game screen`，选择 `Off` 后点 `Save`。
+
+## 转载或翻译手册
+
+原创文字 © 2026 zxypro1 和 2P 贡献者，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。转载和翻译时可参考[署名示例](../../LICENSING.md#文档)。标志和截图的使用见[品牌使用说明](../../BRANDING.md#2p-品牌使用说明)。

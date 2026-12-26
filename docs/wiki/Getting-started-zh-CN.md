@@ -2,28 +2,28 @@
 
 [English](Getting-started.md) · [简体中文](Getting-started-zh-CN.md) · [首页](Home-zh-CN.md)
 
-在已安装 Decky Loader 的 Steam Deck 上安装 2P v0.1.3，校验安装包，配置模型服务并确认首次回复。
+在已安装 Decky Loader 的 Steam Deck 上安装 2P v0.1.4，校验安装包，配置模型服务并确认首次回复。
 
 ## 准备与校验
 
 开始前请确认 Deck 上已安装 Decky Loader。
 
-1. 前往 [2P v0.1.3 发布页](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.3) 下载 `2P-0.1.3.zip` 和 `2P-0.1.3.zip.sha256.txt`，放在同一目录。跳过源码 ZIP。
+1. 前往 [2P v0.1.4 发布页](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.4) 下载 `2P-0.1.4.zip` 和 `2P-0.1.4.zip.sha256.txt`，放在同一目录。跳过源码 ZIP。
 2. 在终端运行校验命令。
 
 ```bash
-sha256sum -c 2P-0.1.3.zip.sha256.txt
+sha256sum -c 2P-0.1.4.zip.sha256.txt
 ```
 
-看到 `2P-0.1.3.zip: OK` 表示文件校验通过。
+看到 `2P-0.1.4.zip: OK` 表示文件校验通过。
 
 ## 安装或升级
 
 1. 在 Decky 设置中开启开发者模式，进入开发者页面。
-2. 选择从本地 ZIP 安装，选中 `2P-0.1.3.zip` 并确认。
+2. 选择从本地 ZIP 安装，选中 `2P-0.1.4.zip` 并确认。
 3. 升级时用同样方式安装新压缩包。已有语音偏好会保留，首次使用本机语音默认语言为 `English`。
 
-## 0.1.3 的界面语言
+## 界面语言
 
 前往 `更多` → `设置` → `界面语言`，选择 `跟随系统`、`English` 或 `简体中文`。默认跟随 Steam 客户端语言。Steam 使用中文时显示简体中文，其他语言显示英文。选择后立即生效并自动保存，登录前也能切换。Whisper 的识别语言单独设置，助手仍会用你提问的语言回复。
 

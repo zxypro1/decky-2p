@@ -2,7 +2,7 @@
 
 [English](Privacy-and-data.md) · [简体中文](Privacy-and-data-zh-CN.md) · [Home](Home.md)
 
-2P version 0.1.3 is an independent Decky plugin. It separates local tools on your Steam Deck from model inference at your provider. 2P has no telemetry, built-in web search, or always-on game capture.
+2P version 0.1.4 is an independent Decky plugin. It separates local tools on your Steam Deck from model inference at your provider. 2P has no telemetry, built-in web search, or always-on game capture.
 
 ## Local tools and model inference
 
@@ -30,7 +30,17 @@ With `Auto` on, asking "What does this icon mean?" can read one frame and show `
 
 Settings and history live unencrypted in `DECKY_PLUGIN_SETTINGS_DIR` (usually `~/homebrew/settings/2P`, folder `0700`, files `0600`) as `config.json`, `voice.json`, `chatgpt.json`, and `sessions.jsonl`. Managed voice models live in `~/.local/share/2p/models/`. Custom `~/.local/share/2p/whisper.bin` stays untouched. Exports save to `Documents/2P`.
 
-Signing out tries to revoke the refresh token and removes local tokens while keeping history and account links. If offline, disconnect 2P in [ChatGPT settings](https://chatgpt.com/settings/usage). `Local Whisper` never switches to the cloud on failure. Older cloud voice setups must re-select OpenAI API in `Voice settings`. OpenAI API voice stays separate from ChatGPT sign-in and sends audio to `gpt-transcribe` on the second `Y Voice` press with API key billing. Uninstalling leaves files outside the plugin folder intact.
+Signing out tries to revoke the refresh token and removes local tokens while keeping history and account links. If offline, disconnect 2P in [ChatGPT settings](https://chatgpt.com/settings/usage). `Local Whisper` never switches to the cloud on failure. Older cloud voice setups must re-select OpenAI API in `Voice settings`. OpenAI API voice stays separate from ChatGPT sign-in and sends audio to `gpt-transcribe` on the second `Y Voice` press with API key billing.
+
+## Uninstalling 2P
+
+Decky also calls uninstall during an upgrade. To preserve your settings and history across updates, 2P keeps them outside the plugin folder.
+
+1. Stop active tasks, recordings, and model downloads. To disconnect ChatGPT, sign out of each linked account while online. To free up model storage, remove downloaded models in `Voice settings`.
+2. Uninstall 2P in Decky settings. This removes the plugin and its bundled executable.
+3. **Optional, after uninstall only.** To erase saved keys, sign-in data, preferences, and history, remove only 2P’s settings directory (usually `~/homebrew/settings/2P`). Check the folder before deleting it. Any remaining managed models are in `~/.local/share/2p/models/`.
+
+Keep your custom `~/.local/share/2p/whisper.bin`, exports in `~/Documents/2P`, and project files unless you intend to delete them.
 
 ## Shared devices and command risk
 

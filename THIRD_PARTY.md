@@ -1,6 +1,8 @@
 # Third-party components
 
-The compiled interface includes the Decky Loader bridge from [@decky/api 1.2.0](https://www.npmjs.com/package/@decky/api/v/1.2.0) under the LGPL-2.1 license. The install archive includes a copy of this license at `licenses/decky-api.txt`. The build resolves the bridge from npm. To replace or inspect it, run `npm ci`, make any changes in `node_modules/@decky/api`, and then run `npm run package`.
+The [2P licenses](LICENSING.md) apply to original project material. The components below retain their own licenses. The [brand guidelines](BRANDING.md) cover the project artwork.
+
+The compiled interface includes the Decky Loader bridge from [@decky/api 1.2.0](https://www.npmjs.com/package/@decky/api/v/1.2.0) under LGPL-2.1. The install archive includes the license at `licenses/decky-api.txt`. The [pinned npm archive](https://registry.npmjs.org/@decky/api/-/api-1.2.0.tgz) contains the TypeScript sources in `src/` and compiled files in `dist/`. To inspect or replace the bridge, run `npm ci` in the corresponding 2P source tree, replace the library in `node_modules/@decky/api` with your build, and run `npm run package`.
 
 The interface uses the lexer from [Marked 18.4.4](https://www.npmjs.com/package/marked/v/18.4.4) to parse Markdown. The install archive includes its MIT license and notices at `licenses/marked.txt`.
 

@@ -38,4 +38,4 @@
 
 ## 常见问题
 
-提示没有录到声音时，请检查 SteamOS 麦克风输入和静音设置，并确认系统能运行 `parec` 或 `pw-record`。若缺少 `whisper-cli`，请从 [2P v0.1.3 发布页](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.3) 重新安装完整 ZIP，并在桌面模式运行 `~/homebrew/plugins/2P/bin/whisper-cli --help` 查看启动报错。不要为插件关闭 SteamOS 只读保护。
+提示没有录到声音时，请检查 SteamOS 麦克风输入和静音设置，并确认系统能运行 `parec` 或 `pw-record`。若缺少 `whisper-cli`，请从 [2P v0.1.4 发布页](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.4) 重新安装完整 ZIP，并在桌面模式运行 `~/homebrew/plugins/2P/bin/whisper-cli --help` 查看启动报错。不要为插件关闭 SteamOS 只读保护。
