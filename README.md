@@ -1,8 +1,11 @@
 <div align="center">
-  <img src="assets/idle.png" width="80" alt="2P">
   <h1>2P (Player Two)</h1>
   <p>An AI assistant for game help and coding in the Steam Deck sidebar.</p>
   <p><a href="https://github.com/zxypro1/decky-2p/releases/download/v0.1.2/2P-0.1.2.zip">Download v0.1.2</a> · <a href="docs/wiki/Home.md">English guide</a> · <a href="docs/wiki/Home-zh-CN.md">简体中文使用手册</a></p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/game-help.png">
+    <img src="docs/images/2p-on-deck.gif" alt="Looping GIF shows a sidebar reply identifying 选项 as Options before the chat opens full screen.">
+  </picture>
 </div>
 
 ## Features
@@ -10,6 +13,10 @@
 - **[Game help](docs/wiki/Game-screen-and-screenshots.md).** Ask "What does that icon mean?" Then move ahead and ask "What now?" 2P can check the current game screen on demand.
 - **[Voice](docs/wiki/Voice-input.md).** <kbd>Y</kbd> opens voice setup the first time. Local Whisper transcribes your speech into an editable draft.
 - **[Code](docs/wiki/Coding-on-Deck.md).** <kbd>R1</kbd> switches to Code. Pick a project folder so 2P can read files. Edits and shell commands require approval. Approved commands run without a sandbox.
+
+| Sidebar | Game help | Full screen |
+| :---: | :---: | :---: |
+| [![The Steam Deck sidebar shows the draft 'Which one opens settings?' beside a Chinese game menu.](docs/images/sidebar.png)](docs/images/sidebar.png) | [![2P reads the menu and answers that the second item, 选项, opens settings.](docs/images/game-help.png)](docs/images/game-help.png) | [![The full-screen chat shows the same answer, with navigation on the left and voice input below.](docs/images/full-screen.png)](docs/images/full-screen.png) |
 
 ## Quickstart
 
