@@ -1,3 +1,5 @@
+import { Interface, phaseLabel, useInterface, useStrings } from "./i18n";
+import type { Language } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { addEventListener, definePlugin, removeEventListener, toaster, useQuickAccessVisible } from "@decky/api";
 import { Focusable } from "@decky/ui";
@@ -20,10 +22,11 @@ let sidebarExpanded = false;
 let restoreWindowButton = false;
 
 function Bubble({ m, gameId }: { m: Message; gameId?: string }) {
+  const { t, notice } = useStrings();
   const [open, setOpen] = useState(false);
-  if (m.role === "tool" && m.screen) return <small className="screenNote">{m.text}</small>;
+  if (m.role === "tool" && m.screen) return <small className="screenNote">{notice(m.text)}</small>;
   if (m.role === "tool") return <div className="msg tool">
-    <Button tone="subtle" click={() => setOpen(!open)}>{open ? "Collapse output" : "Show tool output"}</Button>
+    <Button tone="subtle" click={() => setOpen(!open)}>{open ? t("Collapse output") : t("Show tool output")}</Button>
     {open && <div className="code">{m.text || "∅"}</div>}
   </div>;
   const tools = m.tools.filter(name => name !== "read_game_screen");
@@ -31,13 +34,14 @@ function Bubble({ m, gameId }: { m: Message; gameId?: string }) {
   const otherGame = !m.screenshots?.length && m.game?.id && m.game.id !== gameId ? m.game.name : "";
   return <div className={"msg " + m.role}>
     {(m.role === "assistant" || m.attached || otherGame) && <strong>
-      {m.role === "user" ? "You" : "2P"}{otherGame && " · " + otherGame}
-      {m.attached && (m.screenshots?.length ? " · " + m.screenshots.length +
-        (m.screenshots.length === 1 ? " screenshot" : " screenshots") : " · screenshot")}
+      {m.role === "user" ? t("You") : "2P"}{otherGame && " · " + otherGame}
+      {m.attached && " · " + (m.screenshots?.length
+        ? t(m.screenshots.length === 1 ? "{count} screenshot" : "{count} screenshots", { count: m.screenshots.length })
+        : t("screenshot"))}
       {m.tokens > 0 && <small>　{m.tokens} tokens</small>}
     </strong>}
     <Markdown text={m.text} />
-    {m.screenNote && <small className="screenNote">{m.screenNote}</small>}
+    {m.screenNote && <small className="screenNote">{notice(m.screenNote)}</small>}
     {tools.length > 0 && <small>↳ {tools.join(" · ")}</small>}
   </div>;
 }
@@ -50,6 +54,8 @@ function Sidebar() {
 
 function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) {
   const [state, setState] = useState<State>();
+  const ui = useInterface(state?.uiLanguage, visible);
+  const { t, locale, notice } = ui;
   const [game, setGame] = useState(currentGame);
   const [page, setPage] = useState<"main" | "menu" | "settings" | "history">("main");
   const [error, setError] = useState("");
@@ -132,7 +138,7 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
       if (stamp !== sequence.current) return;
       if (result.error) setError(result.error);
       else { setState(result.state); setOffset(start); }
-    } catch { setError("Could not reach the 2P backend. Reload the plugin."); }
+    } catch { setError(t("Could not reach the 2P backend. Reload the plugin.")); }
   }
   useEffect(() => {
     if (!visible) return;
@@ -183,7 +189,8 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
     setGame(gameNow);
     try {
       if (req.op === "record") recordingRef.current = true;
-      const result = await rpc({ ...req, game: gameNow });
+      const result = await rpc({ ...req, game: gameNow,
+        ...(req.op === "chatgpt_login" || (req.op === "send" && req.attachment) ? { locale: ui.language } : {}) });
       if (result.error) {
         setError(result.error);
         refreshVoice = req.op === "record" || req.op.startsWith("voice_");
@@ -192,7 +199,7 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
       }
       setState(result.state);
       if (req.op === "chatgpt_login" && !openBrowser(result.state.chatgpt.link))
-        setError("Could not open the browser. Open the temporary link below on this Deck.");
+        setError(t("Could not open the browser. Open the temporary link below on this Deck."));
       setOffset(0);
       if (result.attachment) { gallery.close(); attach(result.attachment); setPage("main"); }
       if (["send", "select", "settings", "queue", "steer"].includes(req.op)) latest();
@@ -206,7 +213,7 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
       if (mode && ["send", "steer", "queue"].includes(req.op) && req.text === drafts[mode]) edit("");
       if (req.op === "record" && recordingRef.current) setRecording(true);
       if (result.draft) edit((text + " " + result.draft).trim());
-    } catch { setError("Lost connection to the backend. Reopen the sidebar to check the task."); }
+    } catch { setError(t("Lost connection to the backend. Reopen the sidebar to check the task.")); }
     finally {
       if (req.op === "discard" || req.op === "transcribe") {
         recordingRef.current = false;
@@ -218,10 +225,10 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
     }
   }
   const rootClass = full ? "twoP full" : "twoP";
-  if (!state) return <div className={rootClass}><style>{style}</style>
-    <div className="pad">{error || "Connecting to 2P…"}
-      <Button click={() => void refresh()}>Retry</Button>
-      {full && <Button click={closeWindow}>Back to sidebar</Button>}
+  if (!state) return <div className={rootClass} lang={locale}><style>{style}</style>
+    <div className="pad">{notice(error) || t("Connecting to 2P…")}
+      <Button click={() => void refresh()}>{t("Retry")}</Button>
+      {full && <Button click={closeWindow}>{t("Back to sidebar")}</Button>}
     </div></div>;
   const profile = state.profiles[state.provider];
   const plan = state.provider === "ChatGPT";
@@ -278,19 +285,19 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
       openWindow(<Panel full visible />);
       restoreWindowButton = true;
     }
-    catch { setError("Could not open full screen. Reopen 2P and try again."); }
+    catch { setError(t("Could not open full screen. Reopen 2P and try again.")); }
   };
   const menu = () => { setZoom(undefined); setPage("menu"); };
   const canExpand = !full && !recording && !working && !approval;
-  const gameTitle = game ? game.name + "  #" + game.id : "No running game detected";
-  const phase = chatView && working ? "Working…" : phases[state.phase];
-  const title = approval ? "Needs approval" : choosingShots ? "Screenshots" : browsing ? "Select Code project" : voicePage ? "Voice input" : page === "history" ? "Session history"
-    : page === "settings" ? "Settings" : page === "menu" ? "More" : mode === "dev" ? "Code" : "Chat";
-  return <Focusable className={rootClass} flow-children={full ? "row" : "column"}
+  const gameTitle = game ? game.name + "  #" + game.id : t("No running game detected");
+  const phase = chatView && working ? t("Working…") : t(phases[state.phase]);
+  const title = approval ? t("Needs approval") : choosingShots ? t("Screenshots") : browsing ? t("Select Code project") : voicePage ? t("Voice input") : page === "history" ? t("Session history")
+    : page === "settings" ? t("Settings") : page === "menu" ? t("More") : mode === "dev" ? t("Code") : t("Chat");
+  return <Interface.Provider value={ui}><Focusable className={rootClass} lang={locale} flow-children={full ? "row" : "column"}
     actionDescriptionMap={main && !approval ? {
-      ...(zoom ? { 2: "Collapse preview", ...(shot?.items && shot.items.length > 1 ? { 7: "Prev", 8: "Next" } : {}) }
-        : { 7: "Page up", 8: "Page down", ...(full ? { 2: "Back to sidebar" } : { 16: expanded ? "Collapse" : "Expand chat" }) }),
-      ...(canSend ? { 14: "Send" } : {}),
+      ...(zoom ? { 2: t("Collapse preview"), ...(shot?.items && shot.items.length > 1 ? { 7: t("Prev"), 8: t("Next") } : {}) }
+        : { 7: t("Page up"), 8: t("Page down"), ...(full ? { 2: t("Back to sidebar") } : { 16: expanded ? t("Collapse") : t("Expand chat") }) }),
+      ...(canSend ? { 14: t("Send") } : {}),
     } : {}}
     onMenuButton={canSend ? e => {
       if (e.detail?.is_repeat) return;
@@ -352,12 +359,12 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
     {full && <div className="wideTop">
       <div className="identity">
         <div><b>{title}</b><em>{phase}</em></div>
-        <div className="tag">{mode === "dev" ? (state.workspace ? "~/" + state.workspace + " · reads need no approval" : "No project selected") : gameTitle}</div>
+        <div className="tag">{mode === "dev" ? (state.workspace ? "~/" + state.workspace + " · " + t("reads need no approval") : t("No project selected")) : gameTitle}</div>
       </div>
       {mode === "dev" && main && !approval && state.workspace &&
-        <Button tone="exit" disabled={locked} click={chooseProject}>Switch project</Button>}
+        <Button tone="exit" disabled={locked} click={chooseProject}>{t("Switch project")}</Button>}
       <Button tone="exit" disabled={recording || !!working} click={closeWindow}>
-        {main && !zoom && !recording ? "B Back to sidebar" : "Back to sidebar"}
+        {main && !zoom && !recording ? t("B Back to sidebar") : t("Back to sidebar")}
       </Button>
     </div>}
     <div ref={stage} className={main ? "stage" : choosingShots ? "page galleryPage" : browsing ? "page folderPage" : voicePage ? "page voicePage" : "page"}
@@ -366,87 +373,87 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
       <img src={art(state.phase)} alt="2P" />
       <div className="identity">
         <div><b>{main ? (expanded && !approval ? title : "2P") : "PLAYER TWO"}</b><em>{phase}</em></div>
-        <div className="tag" title={gameTitle}>{!game && chatView ? "No game running" : gameTitle}</div>
+        <div className="tag" title={gameTitle}>{!game && chatView ? t("No game running") : gameTitle}</div>
       </div>
       {main && <div className="topActions"><Row>
-        {!approval && <Button tone="quiet" disabled={!canExpand} click={expand}>{expanded ? "Collapse" : "Expand"}</Button>}
-        <Button tone="quiet enlarge" disabled={recording || !!working} click={enlarge}>Full screen</Button>
-        {!approval && <Button tone="quiet" disabled={locked} click={menu}>More</Button>}
+        {!approval && <Button tone="quiet" disabled={!canExpand} click={expand}>{expanded ? t("Collapse") : t("Expand")}</Button>}
+        <Button tone="quiet enlarge" disabled={recording || !!working} click={enlarge}>{t("Full screen")}</Button>
+        {!approval && <Button tone="quiet" disabled={locked} click={menu}>{t("More")}</Button>}
       </Row></div>}
     </div>}
     {!chatView && (!browsing || approval) && (error || (approval && state.error)) &&
-      <div className="warn">{error || state.error}</div>}
-    {!chatView && working && working !== "transcribe" && <small>Working…</small>}
+      <div className="warn">{notice(error || state.error)}</div>}
+    {!chatView && working && working !== "transcribe" && <small>{t("Working…")}</small>}
     {page === "settings" && !approval && <div style={{display: voicePage || browsing || choosingShots ? "none" : "contents"}}>
       <Settings state={state} run={run} back={back} openVoice={openVoice} openFolders={folders.open} />
     </div>}
     {approval ? <>
-      <div className="title">{approval.name} · {approval.path}</div>
-      {approval.name === "bash" && <div className="warn">Commands are unsandboxed and can access your account files and network. Review every command in full.</div>}
+      <div className="title">{approval.name} · {approval.name === "bash" ? notice(approval.path) : approval.path}</div>
+      {approval.name === "bash" && <div className="warn">{t("Commands are unsandboxed and can access your account files and network. Review every command in full.")}</div>}
       <div ref={feed} className="pad feed code" dir="ltr" style={{unicodeBidi:"isolate"}}>{approval.detail}</div>
-      <small>L2 / R2 Browse · this time only</small>
-      <Row><Button click={() => run({op: "decide", id: approval.id, allow: false})}>Deny</Button>
-        <Button tone="active" click={() => run({op: "decide", id: approval.id, allow: true})}>Allow once</Button></Row>
-      <Button tone="subtle" click={() => run({op: "abort"})}>Stop task</Button>
+      <small>{t("L2 / R2 Browse · this time only")}</small>
+      <Row><Button click={() => run({op: "decide", id: approval.id, allow: false})}>{t("Deny")}</Button>
+        <Button tone="active" click={() => run({op: "decide", id: approval.id, allow: true})}>{t("Allow once")}</Button></Row>
+      <Button tone="subtle" click={() => run({op: "abort"})}>{t("Stop task")}</Button>
     </> : choosingShots ? <Gallery gallery={gallery} game={game} busy={!!working} cancel={closeGallery} run={run} />
       : browsing ? <FolderBrowser browser={folders} />
       : voicePage ? <VoicePanel state={state} run={run} back={back} /> : page === "menu" ? <>
       <div className="pad">
-        <div>{plan ? "ChatGPT plan" : state.provider} · {profile.model}</div>
-        {plan && <Button tone="subtle" click={() => openBrowser()}>Manage usage ↗</Button>}
-        <div className="sub">L2 / R2 Page · {!full && "R3 Expand chat · "}☰ Send</div>
+        <div>{plan ? t("ChatGPT plan") : state.provider === "Compatible" ? t("Compatible") : state.provider} · {profile.model}</div>
+        {plan && <Button tone="subtle" click={() => openBrowser()}>{t("Manage usage ↗")}</Button>}
+        <div className="sub">{t("L2 / R2 Page")} · {!full && t("R3 Expand chat") + " · "}{t("☰ Send")}</div>
       </div>
-      <Row><Button click={back}>Back</Button><Button click={() => run({op: "select"})}>New chat</Button></Row>
-      <Row><Button click={() => run({op: "tree"})}>History</Button>
-        <Button click={() => setPage("settings")}>Settings</Button></Row>
-      <Row><Button tone="subtle" click={openVoice}>Voice settings</Button></Row>
-      <Button tone="subtle" disabled={locked} click={openGallery}>Screenshots</Button>
-      <small>Browse Steam screenshots from games on this Deck and attach them to your draft.</small>
+      <Row><Button click={back}>{t("Back")}</Button><Button click={() => run({op: "select"})}>{t("New chat")}</Button></Row>
+      <Row><Button click={() => run({op: "tree"})}>{t("History")}</Button>
+        <Button click={() => setPage("settings")}>{t("Settings")}</Button></Row>
+      <Row><Button tone="subtle" click={openVoice}>{t("Voice settings")}</Button></Row>
+      <Button tone="subtle" disabled={locked} click={openGallery}>{t("Screenshots")}</Button>
+      <small>{t("Browse Steam screenshots from games on this Deck and attach them to your draft.")}</small>
     </> : page === "settings" ? null : page === "history" ? <>
-      <Row><Button click={back}>Back</Button>
-        <Button click={() => run({op:"select"})}>New chat</Button>
-        <Button disabled={!state.total} click={() => run({op:"send", text:"/compact"})}>Compact</Button></Row>
+      <Row><Button click={back}>{t("Back")}</Button>
+        <Button click={() => run({op:"select"})}>{t("New chat")}</Button>
+        <Button disabled={!state.total} click={() => run({op:"send", text:"/compact"})}>{t("Compact")}</Button></Row>
       {commands.map(command => <Row key={command}><Button click={() => { edit("/" + command + " "); back(); }}>/{command}</Button></Row>)}
-      <Row><Button tone="subtle" disabled={!state.total} click={() => run({op: "export"})}>Export current branch locally</Button></Row>
+      <Row><Button tone="subtle" disabled={!state.total} click={() => run({op: "export"})}>{t("Export current branch locally")}</Button></Row>
       {exported && <small>{exported}</small>}
-      <div className="title">Session branches</div>
-      <small>Pick a point to continue from. Later messages stay saved.</small>
+      <div className="title">{t("Session branches")}</div>
+      <small>{t("Pick a point to continue from. Later messages stay saved.")}</small>
       {branches.map(b => <Row key={b.id}><Button tone={b.id === state.head ? "active" : "subtle"}
         click={() => run({op:"select", id:b.id})}>
-        {new Date(b.time * 1000).toLocaleString()} {b.summary ? "· Summary" : b.parent ? "↳" : "●"}<br/>
-        {b.text.slice(0, 38)}</Button></Row>)}
-      {!branches.length && <div className="pad">No history for this project and provider yet.</div>}
+        {new Date(b.time * 1000).toLocaleString(locale)} {b.summary ? t("· Summary") : b.parent ? "↳" : "●"}<br/>
+        {b.text.replace(/^You · /, t("You") + " · ").slice(0, 38)}</Button></Row>)}
+      {!branches.length && <div className="pad">{t("No history for this project and provider yet.")}</div>}
     </> : <>
       {!full && !expanded && <div className="modes">
-        <Row><Button tone={mode === "chat" ? "active" : ""} disabled={locked} click={() => switchTo("chat")}>L1 Chat</Button>
-          <Button tone={mode === "dev" ? "active" : ""} disabled={locked} click={() => switchTo("dev")}>Code R1</Button></Row>
+        <Row><Button tone={mode === "chat" ? "active" : ""} disabled={locked} click={() => switchTo("chat")}>{t("L1 Chat")}</Button>
+          <Button tone={mode === "dev" ? "active" : ""} disabled={locked} click={() => switchTo("dev")}>{t("Code R1")}</Button></Row>
         {mode === "dev" && state.workspace && <Button tone="projectSwitch" disabled={locked} click={chooseProject}>
-          <span className="project">~/{state.workspace}</span>Switch project
+          <span className="project">~/{state.workspace}</span>{t("Switch project")}
         </Button>}
       </div>}
       <div className="transcript">
-        <div ref={feed} className="feed" role="log" aria-label="Messages">
+        <div ref={feed} className="feed" role="log" aria-label={t("Messages")}>
           <div ref={items} className="messages">
             {offset + 16 < state.total && !state.busy && <Row>
-              <Button tone="subtle" click={() => refresh(offset + 16)}>Older messages</Button></Row>}
-            {!state.total && !state.busy && !chatError && <div className="intro"><b>{mode === "chat" ? "What do you want to chat about?" : "Ready to edit some code?"}</b>
-              <div className="introHint">{mode === "dev" ? "Read code, edit files, and run tests. You approve each edit and command."
-                : game && state.autoScreen ? "2P can check the game screen when needed. Press Y to speak." : "Press Y to speak and ☰ to send."}</div></div>}
+              <Button tone="subtle" click={() => refresh(offset + 16)}>{t("Older messages")}</Button></Row>}
+            {!state.total && !state.busy && !chatError && <div className="intro"><b>{mode === "chat" ? t("What do you want to chat about?") : t("Ready to edit some code?")}</b>
+              <div className="introHint">{mode === "dev" ? t("Read code, edit files, and run tests. You approve each edit and command.")
+                : game && state.autoScreen ? t("2P can check the game screen when needed. Press Y to speak.") : t("Press Y to speak and ☰ to send.")}</div></div>}
             {state.messages.map((m, i) => <Bubble key={(state.total - offset - state.messages.length + i) + m.role} m={m} gameId={game?.id} />)}
             {!!state.partial && <div className="msg streaming"><strong>2P</strong><Markdown text={state.partial} /></div>}
-            {!!state.status && <small>{state.status}</small>}
-            {chatError && <div className="warn" role="alert">{chatError}</div>}
+            {!!state.status && <small>{notice(state.status)}</small>}
+            {chatError && <div className="warn" role="alert">{notice(chatError)}</div>}
             {offset > 0 && !state.busy && <Row>
-              <Button tone="subtle" click={() => refresh(Math.max(0,offset - 16))}>Newer messages</Button></Row>}
+              <Button tone="subtle" click={() => refresh(Math.max(0,offset - 16))}>{t("Newer messages")}</Button></Row>}
           </div>
         </div>
         {zoom && <div className="albumZoom">
-          <img className="preview" src={zoom.src} alt="Screenshots to send" />
+          <img className="preview" src={zoom.src} alt={t("Screenshots to send")} />
           <small>{shot?.items && shot.items.length > 1 && "L2  " + (shot.items.indexOf(zoom) + 1) + "/" + shot.items.length + "  R2 · "}
-            {screenshotGame(zoom.game)} · B Collapse</small>
+            {screenshotGame(zoom.game)} · {t("B Collapse")}</small>
         </div>}
         {!zoom && (away || offset > 0) && <div className="jump"><Button tone="subtle" click={() => offset ? refresh() : latest()}>
-          {chatError ? "View notice ↓" : "Jump to latest ↓"}</Button></div>}
+          {chatError ? t("View notice ↓") : t("Jump to latest ↓")}</Button></div>}
       </div>
       <div className="composer">
         {shot && <div className={zoom ? "attachment zoom" : "attachment"}>
@@ -455,35 +462,40 @@ function Panel({ visible, full = false }: { visible: boolean; full?: boolean }) 
         </div>}
         {!ready && !state.busy && !recording && <Row>
           {mode === "dev" && !state.workspace
-            ? <Button tone="active" disabled={!!working} click={chooseProject}>Choose project folder</Button>
-            : <Button tone="active" click={() => setPage("settings")}>Set model and project</Button>}
+            ? <Button tone="active" disabled={!!working} click={chooseProject}>{t("Choose project folder")}</Button>
+            : <Button tone="active" click={() => setPage("settings")}>{t("Set model and project")}</Button>}
         </Row>}
         {working === "transcribe" ? <div className="warn">
-          {state.localVoice ? "Local Whisper is transcribing…" : "OpenAI is transcribing…"}
+          {state.localVoice ? t("Local Whisper is transcribing…") : t("OpenAI is transcribing…")}
         </div> : recording ? <>
-          <div className="warn">{capped ? "Recording stopped · awaiting confirmation" : "● Recording · up to 30 s"}<br/>{state.localVoice ? "Whisper transcribes locally." : "After you confirm, 2P sends your audio to OpenAI."} The transcript goes into your draft.</div>
-          <Row><Button click={() => run({op:"discard"})}>B Discard</Button>
-            <Button click={voice} tone="active">Y Transcribe</Button></Row>
+          <div className="warn">{capped ? t("Recording stopped · awaiting confirmation") : t("● Recording · up to 30 s")}<br/>{state.localVoice
+            ? t("Whisper transcribes locally. The transcript goes into your draft.")
+            : t("After you confirm, 2P sends your audio to OpenAI. The transcript goes into your draft.")}</div>
+          <Row><Button click={() => run({op:"discard"})}>{t("B Discard")}</Button>
+            <Button click={voice} tone="active">{t("Y Transcribe")}</Button></Row>
         </> : <>
-          {state.busy && <small>Queued {state.queued} · continues when collapsed</small>}
-          <Entry value={text} change={edit} hint={state.busy ? "Add details…" : "Type a message…"} />
+          {state.busy && <small>{t("Queued {count} · continues when collapsed", { count: state.queued })}</small>}
+          <Entry value={text} change={edit} hint={state.busy ? t("Add details…") : t("Type a message…")} />
           {!state.busy ?
-            <Row><Button click={voice} disabled={!!working}>Y Voice</Button>
-              <Button tone="active" disabled={!canSend} click={() => send()}>☰ Send</Button></Row>
-          : <Row><Button disabled={!text.trim()} click={() => send("steer")}>Steer</Button>
-              <Button disabled={!text.trim()} click={() => send("queue")}>Queue</Button>
-              <Button tone="active" click={() => run({op:"abort"})}>Stop</Button></Row>}
+            <Row><Button click={voice} disabled={!!working}>{t("Y Voice")}</Button>
+              <Button tone="active" disabled={!canSend} click={() => send()}>{t("☰ Send")}</Button></Row>
+          : <Row><Button disabled={!text.trim()} click={() => send("steer")}>{t("Steer")}</Button>
+              <Button disabled={!text.trim()} click={() => send("queue")}>{t("Queue")}</Button>
+              <Button tone="active" click={() => run({op:"abort"})}>{t("Stop")}</Button></Row>}
         </>}
       </div>
     </>}
     </div>
     </Focusable>
-  </Focusable>;
+  </Focusable></Interface.Provider>;
 }
 
 export default definePlugin(() => {
-  const listener = addEventListener<[Phase]>("phase", phase => {
-    if (!openPanels) toaster.toast({ title: "2P", body: phases[phase], duration: 3200 });
+  let mounted = true;
+  const listener = addEventListener<[Phase, Language]>("phase", async (phase, preference) => {
+    if (openPanels) return;
+    const body = await phaseLabel(preference, phases[phase]);
+    if (mounted && !openPanels) toaster.toast({ title: "2P", body, duration: 3200 });
   });
   return {
     name: "2P",
@@ -491,6 +503,7 @@ export default definePlugin(() => {
       style={{ width: "1em", height: "1em", display: "block", imageRendering: "pixelated" }} />,
     content: <Sidebar />,
     onDismount() {
+      mounted = false;
       removeEventListener("phase", listener);
       closeWindow();
       sidebarExpanded = false;

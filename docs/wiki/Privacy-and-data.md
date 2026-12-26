@@ -2,7 +2,7 @@
 
 [English](Privacy-and-data.md) · [简体中文](Privacy-and-data-zh-CN.md) · [Home](Home.md)
 
-2P version 0.1.2 is an independent Decky plugin. It separates local tools on your Steam Deck from model inference at your provider. 2P has no telemetry, built-in web search, or always-on game capture.
+2P version 0.1.3 is an independent Decky plugin. It separates local tools on your Steam Deck from model inference at your provider. 2P has no telemetry, built-in web search, or always-on game capture.
 
 ## Local tools and model inference
 

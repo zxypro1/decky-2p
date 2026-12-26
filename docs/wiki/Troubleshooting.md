@@ -2,7 +2,7 @@
 
 [English](Troubleshooting.md) · [简体中文](Troubleshooting-zh-CN.md) · [Home](Home.md)
 
-Common fixes for 2P version 0.1.2 on Steam Deck. For release downloads and checksums, use [2P v0.1.2](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.2).
+Common fixes for 2P version 0.1.3 on Steam Deck. For release downloads and checksums, use [2P v0.1.3](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.3).
 
 ## Why did sign-in stall or show no models?
 

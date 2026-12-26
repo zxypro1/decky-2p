@@ -43,6 +43,29 @@ class Project(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(.01)
         self.fail(self.a.error)
 
+    async def test_interface_language_is_independent_of_provider_history_and_voice(self):
+        self.assertEqual(self.a.snapshot()["uiLanguage"], "auto")
+        self.a.append(user("Settings"))
+        previous = self.a.snapshot()
+        voice = dict(self.s.voice.options)
+        # Saving the UI must work even if the current provider cannot be used.
+        with patch.object(self.a, "configure", side_effect=AssertionError("provider reset")):
+            result = await self.s.request(dict(op="ui_language", language="zh"))
+        self.assertEqual(result["state"]["uiLanguage"], "zh")
+        self.assertEqual(self.a.snapshot(), {**previous, "uiLanguage": "zh"})
+        self.assertEqual(self.s.voice.options, voice)
+        for language in ("fr", "", None, [], 0):
+            invalid = await self.s.request(dict(op="ui_language", language=language))
+            self.assertEqual(invalid, {"error": "Invalid language setting"})
+        reloaded = Service(self.home, self.dir)
+        self.addAsyncCleanup(reloaded.close)
+        self.assertEqual(reloaded.agent.snapshot()["uiLanguage"], "zh")
+        self.assertEqual(reloaded.agent.snapshot()["head"], previous["head"])
+        self.assertEqual(reloaded.voice.options, voice)
+        for language in ("en", "auto"):
+            changed = await reloaded.request(dict(op="ui_language", language=language))
+            self.assertEqual(changed["state"]["uiLanguage"], language)
+
     async def test_game_in_both_modes(self):
         self.a.complete = AsyncMock(return_value=response())
         for mode in ("chat", "dev"):

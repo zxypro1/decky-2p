@@ -226,6 +226,19 @@ class Flow(unittest.IsolatedAsyncioTestCase):
     async def enable(self, ident, mode="chat"):
         return await self.rpc("settings", provider="ChatGPT", account=ident, model="model-1", mode=mode, workspace="demo")
 
+    async def test_chinese_callback_is_static_and_respects_interface_preference(self):
+        await self.rpc("ui_language", language="zh")
+        q = await self.begin()
+        invalid = await browse(self.redirect + "?state=invalid&code=BAD")
+        self.assertIn("这次登录请求无效或已过期", invalid)
+        self.assertNotIn("code=BAD", invalid)
+        result = await browse(self.redirect + "?" + urlencode(dict(state=q["state"], error="access_denied")))
+        self.assertIn('<html lang="zh-CN">', result)
+        self.assertIn("2P 已收到登录回调", result)
+        self.assertNotIn(q["state"], result)
+        self.assertNotIn("access_denied", result)
+        await self.accounts.task
+
     async def test_region_denial_closes_login_and_does_not_exchange_code(self):
         auth = await self.finish(await self.begin(), error="unsupported_country_region_territory")
         self.assertEqual(auth["notice"], oidc.REGION_ERROR)

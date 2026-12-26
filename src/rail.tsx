@@ -1,3 +1,4 @@
+import { useStrings } from "./i18n";
 import { Focusable } from "@decky/ui";
 import { art } from "./api";
 import type { Mode, State } from "./api";
@@ -16,6 +17,7 @@ export function Rail({ state, disabled, section, switchTo, pick, gameTitle, hasG
   state: State; disabled: boolean; section: string; switchTo: (mode: Mode) => void;
   pick: (op: typeof actions[number][0]) => void; gameTitle: string; hasGame: boolean;
 }) {
+  const { t } = useStrings();
   const plan = state.provider === "ChatGPT";
   const model = state.profiles[state.provider].model;
   return <Focusable className="rail" flow-children="column">
@@ -23,20 +25,20 @@ export function Rail({ state, disabled, section, switchTo, pick, gameTitle, hasG
       <div><b>PLAYER TWO</b><div className="sub">Steam Deck</div></div>
     </div>
     <div className="modes"><Row>
-      <Button tone={state.mode === "chat" ? "active" : ""} disabled={disabled} click={() => switchTo("chat")}>L1 Chat</Button>
-      <Button tone={state.mode === "dev" ? "active" : ""} disabled={disabled} click={() => switchTo("dev")}>Code R1</Button>
+      <Button tone={state.mode === "chat" ? "active" : ""} disabled={disabled} click={() => switchTo("chat")}>{t("L1 Chat")}</Button>
+      <Button tone={state.mode === "dev" ? "active" : ""} disabled={disabled} click={() => switchTo("dev")}>{t("Code R1")}</Button>
     </Row></div>
     {actions.map(([key, label, path]) => <Button key={key}
       disabled={disabled} click={() => pick(key)}
       tone={"navItem" + ((key === "tree" ? "history" : key) === section ? " selected" : "")}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={path} /></svg>
-      {label}
+      {t(label)}
     </Button>)}
     <div className="railFoot">
       {state.mode === "dev" && hasGame && <div className="sub">{gameTitle}</div>}
-      <small>{plan ? "ChatGPT plan" : state.provider}</small>
-      <div title={model}>{model || "No model set"}</div>
+      <small>{plan ? t("ChatGPT plan") : state.provider === "Compatible" ? t("Compatible") : state.provider}</small>
+      <div title={model}>{model || t("No model set")}</div>
     </div>
   </Focusable>;
 }

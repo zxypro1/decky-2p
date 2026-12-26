@@ -38,4 +38,4 @@ Local audio stays on the Deck, and temporary WAV files delete after transcriptio
 
 ## Troubleshooting
 
-For missing audio, check SteamOS microphone and mute settings, and confirm `parec` or `pw-record` runs. For a missing `whisper-cli`, install the full ZIP from [the 2P v0.1.2 release](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.2) and run `~/homebrew/plugins/2P/bin/whisper-cli --help` in desktop mode. Keep SteamOS read-only protection enabled.
+For missing audio, check SteamOS microphone and mute settings, and confirm `parec` or `pw-record` runs. For a missing `whisper-cli`, install the full ZIP from [the 2P v0.1.3 release](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.3) and run `~/homebrew/plugins/2P/bin/whisper-cli --help` in desktop mode. Keep SteamOS read-only protection enabled.

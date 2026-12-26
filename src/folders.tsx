@@ -1,3 +1,4 @@
+import { useStrings } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { listFolders } from "./api";
 import type { FolderPage } from "./api";
@@ -52,6 +53,7 @@ export function useFolderBrowser() {
 }
 
 export function FolderBrowser({ browser }: { browser: ReturnType<typeof useFolderBrowser> }) {
+  const { t, notice } = useStrings();
   const list = useRef<HTMLDivElement>(null);
   const view = browser.view;
   const data = view?.data;
@@ -68,15 +70,15 @@ export function FolderBrowser({ browser }: { browser: ReturnType<typeof useFolde
   if (!view) return null;
   return <div className="folderBrowser">
     <Row>
-      <Button tone="subtle" click={browser.cancel}>Cancel</Button>
-      <Button disabled={!view.path} click={browser.home}>Home</Button>
-      <Button disabled={!view.path} click={browser.up}>Up</Button>
+      <Button tone="subtle" click={browser.cancel}>{t("Cancel")}</Button>
+      <Button disabled={!view.path} click={browser.home}>{t("Home")}</Button>
+      <Button disabled={!view.path} click={browser.up}>{t("Up")}</Button>
     </Row>
-    <div className="folderPath" dir="ltr">{view.path ? "~/" + view.path : "Home ~/"}</div>
+    <div className="folderPath" dir="ltr">{view.path ? "~/" + view.path : t("Home ~/")}</div>
     <div className="folderList" ref={list}>
-      {view.error ? <div className="warn">{view.error}</div>
-        : !data ? <small>Opening folder…</small>
-        : !data.names.length ? <small>No subfolders to browse</small>
+      {view.error ? <div className="warn">{notice(view.error)}</div>
+        : !data ? <small>{t("Opening folder…")}</small>
+        : !data.names.length ? <small>{t("No subfolders to browse")}</small>
         : data.names.map(name =>
           <Button key={name} tone="folderItem" click={() => browser.enter(name)}>
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
@@ -87,11 +89,11 @@ export function FolderBrowser({ browser }: { browser: ReturnType<typeof useFolde
           </Button>)}
     </div>
     {data && data.pages > 1 && <Row>
-      <Button tone="subtle" disabled={!data.page} click={() => browser.turn(-1)}>L2 Prev</Button>
+      <Button tone="subtle" disabled={!data.page} click={() => browser.turn(-1)}>{t("L2 Prev")}</Button>
       <small>{data.page + 1} / {data.pages}</small>
-      <Button tone="subtle" disabled={data.page + 1 >= data.pages} click={() => browser.turn(1)}>Next R2</Button>
+      <Button tone="subtle" disabled={data.page + 1 >= data.pages} click={() => browser.turn(1)}>{t("Next R2")}</Button>
     </Row>}
-    <small>{data?.selectable ? "The model can read project files. Edits and commands need approval." : "Open the project folder and select it. Press B to go back."}</small>
-    <Button tone="active chooseFolder" disabled={!data?.selectable} click={browser.confirm}>Use this folder</Button>
+    <small>{data?.selectable ? t("The model can read project files. Edits and commands need approval.") : t("Open the project folder and select it. Press B to go back.")}</small>
+    <Button tone="active chooseFolder" disabled={!data?.selectable} click={browser.confirm}>{t("Use this folder")}</Button>
   </div>;
 }

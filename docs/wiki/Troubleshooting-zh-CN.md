@@ -2,7 +2,7 @@
 
 [English](Troubleshooting.md) · [简体中文](Troubleshooting-zh-CN.md) · [首页](Home-zh-CN.md)
 
-这里汇总了 2P 0.1.2 在 Steam Deck 上的常见问题。如需下载安装包与校验文件，请访问 [2P v0.1.2](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.2)。
+这里汇总了 2P 0.1.3 在 Steam Deck 上的常见问题。如需下载安装包与校验文件，请访问 [2P v0.1.3](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.3)。
 
 ## 为什么登录卡住或看不到模型？
 

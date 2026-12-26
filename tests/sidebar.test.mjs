@@ -31,6 +31,7 @@ const state = {
 };
 const events = new Map();
 const commands = [];
+const notifications = [];
 globalThis.window = {
   SteamUIStore: {MainRunningApp: {appid: 42, display_name: "Toy game"}},
   __DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit: {
@@ -38,6 +39,7 @@ globalThis.window = {
       assert.equal(name, "2P");
       return {
         _version: version, useQuickAccessVisible: () => true,
+        toaster: { toast: item => notifications.push(item.body) },
         addEventListener(k, f) { events.set(k, f); return f; },
         removeEventListener(k) { events.delete(k); },
         callable(route) {
@@ -81,6 +83,7 @@ globalThis.window = {
             }
             if (req.op === "attach_screenshots") extra.attachment = {id:"album",
               items:req.ids.map(id=>({id, game:String(42 + Number(id.slice(-1)) % 2), src:"data:image/jpeg;base64,IMG"}))};
+            if (req.op === "ui_language") state.uiLanguage = req.language;
             if (req.op === "settings" && req.mode) state.mode = req.mode;
             if (req.op === "settings" && "workspace" in req) state.workspace = req.workspace;
             if (req.op === "settings" && "autoScreen" in req) state.autoScreen = req.autoScreen;
@@ -897,6 +900,121 @@ test("ChatGPT browser handoff, remount, model selection and logout confirmation"
   assert.notEqual(commands.at(-1).op,"chatgpt_logout");
   await click("Confirm sign-out");
   assert.equal(commands.at(-1).op,"chatgpt_logout");
+});
+
+test("interface follows Steam, can be changed before sign-in, and preserves both the form and the chat", async t => {
+  const before = structuredClone(state);
+  window.SteamClient = { Settings: { GetCurrentLanguage: async () => "schinese" } };
+  window.navigator = { language: "en-US" };
+  state.uiLanguage = "auto";
+  state.mode = "chat";
+  state.provider = "OpenAI";
+  state.profiles = {ChatGPT:{model:"", hasKey:false, base:""}, OpenAI:{model:"mock", hasKey:false, base:""}};
+  state.chatgpt = {action:"",link:"",notice:"",welcome:false,focus:null,accounts:[]};
+  state.messages = [
+    {role:"user", text:"Game screen captured", tools:[]},
+    {role:"tool", text:"Game screen captured", screen:true, tools:[]},
+    {role:"assistant", text:"Try Settings", tools:[]},
+  ];
+  state.total = state.messages.length;
+  const plugin = (await import("../dist/index.js")).default();
+  let view;
+  const root = () => (modal || view).root;
+  const button = label => root().findAllByType("button").find(b => b.children.includes(label));
+  const click = label => act(async () => {
+    assert(button(label), label);
+    assert(!button(label).props.disabled, label);
+    await button(label).props.onClick();
+  });
+  const type = (entry, value) => act(async () => entry.props.onChange({target:{value}}));
+  t.after(async () => {
+    await act(async () => { plugin.onDismount(); view?.unmount(); });
+    delete window.SteamClient;
+    delete window.navigator;
+    delete state.chatgpt;
+    delete state.uiLanguage;
+    Object.assign(state, before);
+  });
+  commands.length = 0;
+  await act(async () => { view = renderer.create(plugin.content); });
+  assert(button("更多"));
+  assert.equal(root().findByProps({className:"screenNote"}).children[0],"已读取当前游戏画面");
+  assert.match(JSON.stringify(view.toJSON()),/Game screen captured/);
+  assert.match(JSON.stringify(view.toJSON()),/Try Settings/);
+  await type(root().findByType("entry"), "草稿");
+  assert.equal(root().findByProps({className:"twoP"}).props.actionDescriptionMap[14], "发送");
+  await click("更多");
+  await click("设置");
+  assert(button("保存").props.disabled);
+  await click("English");
+  assert(button("Save").props.disabled);
+  assert.equal(state.uiLanguage, "en");
+  await click("Switch to OpenAI API key");
+  await type(root().findAllByType("entry")[0], "pending-model");
+  await click("简体中文");
+  assert.equal(root().findAllByType("entry")[0].props.value, "pending-model");
+  assert.equal(state.uiLanguage, "zh");
+  await click("返回");
+  await click("展开");
+  await click("全屏");
+  assert(button("B 返回侧栏"));
+  assert(button("本地截图"));
+  assert.equal(root().findByType("entry").props.value,"草稿");
+  await click("设置");
+  await click("English");
+  await click("Back to sidebar");
+  assert(button("Collapse"));
+  assert.equal(root().findByType("entry").props.value,"草稿");
+  await click("More");
+  await click("Settings");
+  await click("System");
+  assert(button("跟随系统"));
+  assert.deepEqual(commands.filter(c => c.op !== "state").map(c => [c.op,c.language]),
+    ["en","zh","en","auto"].map(value => ["ui_language",value]));
+});
+
+test("background notices obey the saved override and Steam's Chinese aliases", async t => {
+  const plugin = (await import("../dist/index.js")).default();
+  const phase = events.get("phase");
+  let locale = "english";
+  window.SteamClient = { Settings: { GetCurrentLanguage: async () => locale } };
+  t.after(() => { plugin.onDismount(); delete window.SteamClient; notifications.length = 0; });
+  await phase("done", "auto");
+  await phase("waiting", "zh");
+  for (locale of ["schinese", "tchinese", "zh_CN", "zh-Hans", "zh-TW"]) await phase("done", "auto");
+  await phase("error", "en");
+  assert.deepEqual(notifications, ["Done", "等待确认", ...Array(5).fill("已完成"), "Error"]);
+});
+
+test("system language handles Steam errors, locale changes and stale lookups", async t => {
+  let result, change;
+  window.SteamClient = { Settings:{GetCurrentLanguage:() => new Promise(resolve => { result = resolve; })} };
+  window.navigator = {language:"zh-Hans-CN"};
+  window.addEventListener = (key, callback) => { if (key === "languagechange") change = callback; };
+  window.removeEventListener = (key, callback) => { if (callback === change) change = undefined; };
+  const plugin = (await import("../dist/index.js")).default();
+  let view;
+  const language = () => view.root.findByProps({className:"twoP"}).props.lang;
+  t.after(() => {
+    plugin.onDismount();
+    for (const key of ["SteamClient","navigator","addEventListener","removeEventListener"]) delete window[key];
+  });
+  await act(async () => { view = renderer.create(plugin.content); });
+  assert.equal(language(), "zh-CN");
+  window.SteamClient.Settings.GetCurrentLanguage = async () => "german";
+  await act(async () => change());
+  assert.equal(language(), "en-US");
+  await act(async () => result("schinese"));
+  assert.equal(language(), "en-US");
+  window.SteamClient.Settings.GetCurrentLanguage = async () => { throw new Error("Steam unavailable"); };
+  await act(async () => change());
+  assert.equal(language(), "zh-CN");
+  delete window.SteamClient;
+  window.navigator.language = "ja-JP";
+  await act(async () => change());
+  assert.equal(language(), "en-US");
+  await act(async () => view.unmount());
+  assert.equal(change, undefined);
 });
 
 test("Y opens voice setup, handles cancellation and preserves draft and manual screenshot", async t => {

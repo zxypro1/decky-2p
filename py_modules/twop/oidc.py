@@ -23,12 +23,18 @@ class LoginError(ValueError):
     """A local sign-in error safe to show in the plugin."""
 
 
-def callback_page(accepted):
+def callback_page(accepted, language="en"):
     # Static content only. Never echo the request URL, code or issuer's error text.
-    title = "2P received the sign-in callback" if accepted else "This sign-in request is invalid or expired"
-    detail = "Close this page and return to … → Decky → 2P to check the authorization result." if accepted else "Return to 2P and start sign-in again."
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>2P · ChatGPT sign-in</title>
+    if language == "zh":
+        lang, page = "zh-CN", "ChatGPT 登录"
+        title = "2P 已收到登录回调" if accepted else "这次登录请求无效或已过期"
+        detail = "请关闭此页，回到「… → Decky → 2P」查看授权结果。" if accepted else "请回到 2P 重新发起登录。"
+    else:
+        lang, page = "en", "ChatGPT sign-in"
+        title = "2P received the sign-in callback" if accepted else "This sign-in request is invalid or expired"
+        detail = "Close this page and return to … → Decky → 2P to check the authorization result." if accepted else "Return to 2P and start sign-in again."
+    return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>2P · {page}</title>
 <style>
 body{{margin:0;background:#101a24;color:#eef4fb;font:20px/1.6 sans-serif}}
 main{{max-width:33em;margin:12vh auto;padding:0 6vw}}
@@ -93,6 +99,9 @@ def verify(token, keys, client, nonce=None):
 
 class Login:
     """Single-use, five-minute callback. No access or ID tokens cross the Decky RPC."""
+    def __init__(self, language="en"):
+        self.language = language
+
     async def start(self, host, record):
         self.result = asyncio.get_running_loop().create_future()
         self.state, self.nonce, self.verifier = (secrets.token_urlsafe(32) for _ in range(3))
@@ -120,7 +129,7 @@ class Login:
             line, *headers = raw.decode("ascii").split("\r\n")
             method, path, _ = line.split()
             hosts = [x.partition(":")[2].strip() for x in headers if x.lower().startswith("host:")]
-            status, body = "400 Bad Request", callback_page(False)
+            status, body = "400 Bad Request", callback_page(False, self.language)
             if method == "GET" and hosts == [self.host] and not self.result.done():
                 if path == self.route:
                     status, body = "302 Found\r\nLocation: " + self.url, b""
@@ -129,7 +138,7 @@ class Login:
                     if (args.get("state") == [self.state] and all(len(v) == 1 for v in args.values())
                             and args.get("iss", [ISSUER]) == [ISSUER]):
                         self.result.set_result({k: v[0] for k, v in args.items()})
-                        status, body = "200 OK", callback_page(True)
+                        status, body = "200 OK", callback_page(True, self.language)
             writer.write((f"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n"
                           f"Content-Length: {len(body)}\r\nX-Content-Type-Options: nosniff\r\n"
                           "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"

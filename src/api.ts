@@ -1,3 +1,4 @@
+import type { Language } from "./i18n";
 import { Navigation, Router } from "@decky/ui";
 import { callable } from "@decky/api";
 
@@ -31,6 +32,7 @@ export type Plan = {
     models: { id: string; name: string }[] }[];
 };
 export type State = {
+  uiLanguage: Language;
   chatgpt: Plan;
   localVoice: boolean;
   voice: {
@@ -98,9 +100,9 @@ export function currentGame(): Game | undefined {
 }
 
 export const art = (phase: Phase) => "http://127.0.0.1:1337/plugins/2P/assets/" + phase + ".png";
-export const phases: Record<Phase, string> = {
+export const phases = {
   idle: "Online", working: "Running", thinking: "Thinking", waiting: "Needs approval", done: "Done", error: "Error"
-};
+} as const satisfies Record<Phase, string>;
 
 // Only hand Steam a short-lived local redirect. OAuth credentials stay in Python.
 export function openBrowser(link = "https://chatgpt.com/settings/usage") {

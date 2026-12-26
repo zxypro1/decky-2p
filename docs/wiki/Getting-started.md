@@ -2,26 +2,32 @@
 
 [English](Getting-started.md) · [简体中文](Getting-started-zh-CN.md) · [Home](Home.md)
 
-Install 2P v0.1.2 on Steam Deck, verify the package, pick a provider, and test your first reply.
+Install 2P v0.1.3 on Steam Deck, verify the package, pick a provider, and test your first reply.
 
 ## Prerequisites and verification
 
 You need Decky Loader installed on your Steam Deck.
 
-1. Download `2P-0.1.2.zip` and `2P-0.1.2.zip.sha256.txt` from [2P v0.1.2 releases](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.2) to one folder. Skip the source ZIP.
+1. Download `2P-0.1.3.zip` and `2P-0.1.3.zip.sha256.txt` from [the 2P v0.1.3 release](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.3) to one folder. Skip the source ZIP.
 2. Verify the checksum in a terminal.
 
 ```bash
-sha256sum -c 2P-0.1.2.zip.sha256.txt
+sha256sum -c 2P-0.1.3.zip.sha256.txt
 ```
 
-Expect `2P-0.1.2.zip: OK`.
+Expect `2P-0.1.3.zip: OK`.
 
 ## Install or upgrade
 
 1. Enable Developer Mode in Decky settings and open the Developer page.
-2. Choose to install from a local ZIP, select `2P-0.1.2.zip`, and confirm.
+2. Choose to install from a local ZIP, select `2P-0.1.3.zip`, and confirm.
 3. To upgrade, install the new ZIP the same way. Existing voice preferences stay intact, and first-time local voice defaults to `English`.
+
+## Interface language in 0.1.3
+
+Go to `More` → `Settings` → `Interface language` to choose `System`, `English`, or `简体中文`. System follows the Steam client and shows Simplified Chinese for Chinese locales and English otherwise. Changes apply immediately, even before sign-in. Whisper has its own language setting, and the assistant still replies in the language of your question.
+
+If the menu is in Chinese, use `更多` → `设置` → `界面语言` → `English`.
 
 ## Connect a model provider
 

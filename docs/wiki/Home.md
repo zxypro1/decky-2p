@@ -12,7 +12,7 @@
 6. [Privacy and data](Privacy-and-data.md)
 7. [Troubleshooting](Troubleshooting.md)
 
-2P is an independent Decky plugin (v0.1.2) for Steam Deck. Local tools run on the Deck, and your chosen model provider runs inference. The interface defaults to English, while the assistant supports Chinese input and replies in your language. There is no built-in web search or always-on game capture.
+2P is an independent Decky plugin for Steam Deck. Local tools run on the Deck, and your chosen model provider runs inference. The assistant replies in your language. Starting in 0.1.3, you can [follow Steam or select English or Simplified Chinese](Getting-started.md#interface-language-in-013). There is no built-in web search or always-on game capture.
 
 ## 60-second walkthrough
 

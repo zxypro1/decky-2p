@@ -43,9 +43,11 @@ class Agent:
         self.accounts = Accounts(self.journal.directory)
         self.file = self.journal.directory / "config.json"
         self.config = dict(provider="OpenAI", mode="chat", workspace="", profiles={}, heads={}, effort="",
-                           autoScreen=True)
+                           autoScreen=True, uiLanguage="auto")
         if self.file.exists():
             self.config.update(json.loads(self.file.read_text()))
+            if self.config["uiLanguage"] not in ("auto", "en", "zh"):
+                self.config["uiLanguage"] = "auto"
             # A history file can be pruned independently of the settings.
             # A missing branch must not prevent reopening its project.
             heads = self.config["heads"]
@@ -109,6 +111,13 @@ class Agent:
         self.journal.select(self.config["heads"].get(self.scope), self.scope)
         self.last_frame = None
         self.phase, self.partial, self.status, self.error = "idle", "", "", ""
+
+    def set_ui_language(self, language):
+        # Independent of the provider form, pending attachments and the active conversation.
+        if language not in ("auto", "en", "zh"):
+            raise ValueError("Invalid language setting")
+        save(self.file, {**self.config, "uiLanguage": language})
+        self.config["uiLanguage"] = language
 
     def configure(self, req):
         self.idle()
@@ -183,6 +192,7 @@ class Agent:
         return dict(chatgpt=self.accounts.snapshot(account), mode=self.config["mode"],
                     workspace=self.config["workspace"], profiles=profiles, autoScreen=self.config["autoScreen"],
                     provider=self.config["provider"], effort=self.config["effort"], messages=view,
+                    uiLanguage=self.config["uiLanguage"],
                     head=self.journal.head, total=len(history), busy=self.busy, phase=self.phase,
                     status=self.status, pending=self.pending, partial=self.partial, error=self.error,
                     queued=len(self.steer) + len(self.queue))

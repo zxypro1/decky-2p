@@ -1,3 +1,4 @@
+import { useStrings } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { listScreenshots, screenshotGame } from "./api";
@@ -43,14 +44,17 @@ export function useGallery(full: boolean) {
   };
 }
 
-const date = new Intl.DateTimeFormat("en-US", {
+const format = (locale: string) => new Intl.DateTimeFormat(locale, {
   year: "2-digit", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 });
+
+const dates = { "en-US": format("en-US"), "zh-CN": format("zh-CN") };
 
 export function Gallery({ gallery, game, busy, cancel, run }: {
   gallery: ReturnType<typeof useGallery>; game?: Game; busy: boolean;
   cancel: () => void; run: (command: Command) => void;
 }) {
+  const { t, notice, locale } = useStrings();
   const { view, selected, turn, load } = gallery;
   const data = view?.data;
   const grid = useRef<HTMLDivElement>(null);
@@ -70,18 +74,18 @@ export function Gallery({ gallery, game, busy, cancel, run }: {
   if (!view) return null;
   return <div className="gallery">
     <div className="albumHeader">
-      <Button tone="subtle albumBack" disabled={busy} click={cancel}>B Back</Button>
-      <b>Screenshots{data && " · " + data.total}</b>
+      <Button tone="subtle albumBack" disabled={busy} click={cancel}>{t("B Back")}</Button>
+      <b>{t("Screenshots")}{data && " · " + data.total}</b>
       {(game || view.filter) && <Button tone={view.filter ? "active" : "subtle"} disabled={busy}
-        click={() => load(0, view.filter ? undefined : game?.id)}>{view.filter ? "All games" : "This game"}</Button>}
+        click={() => load(0, view.filter ? undefined : game?.id)}>{view.filter ? t("All games") : t("This game")}</Button>}
     </div>
     <div className="albumGrid" ref={grid}>
-      {view.error ? <><div className="warn">{view.error}</div>
-        <Button click={() => load(0, view.filter, true)}>Retry</Button></>
-      : !data ? <small>Loading Steam screenshots…</small>
+      {view.error ? <><div className="warn">{notice(view.error)}</div>
+        <Button click={() => load(0, view.filter, true)}>{t("Retry")}</Button></>
+      : !data ? <small>{t("Loading Steam screenshots…")}</small>
       : !data.items.length ? <div className="intro">
-        <b>{view.filter ? "No screenshots for this game yet" : "No Steam screenshots on this Deck yet"}</b>
-        <p>Press Steam + R1 in a game to take a screenshot, then reopen this view.</p>
+        <b>{view.filter ? t("No screenshots for this game yet") : t("No Steam screenshots on this Deck yet")}</b>
+        <p>{t("Press Steam + R1 in a game to take a screenshot, then reopen this view.")}</p>
       </div>
       : <Focusable className="albumTiles" flow-children="grid">
         {data.items.map(item => {
@@ -90,24 +94,24 @@ export function Gallery({ gallery, game, busy, cancel, run }: {
           return <Button key={item.id} tone={"albumCard" + (order >= 0 ? " checked" : "")}
             disabled={busy || (order < 0 && selected.length >= limit)} click={() => gallery.toggle(item)}>
             <span className="albumFrame">
-              {item.thumb ? <img src={item.thumb} alt="" /> : <span>No preview</span>}
+              {item.thumb ? <img src={item.thumb} alt="" /> : <span>{t("No preview")}</span>}
               {order >= 0 && <b>{order + 1}</b>}
             </span>
             <span className="albumName" title={name}>{name}</span>
-            <small>{date.format(item.time)}</small>
+            <small>{dates[locale].format(item.time)}</small>
           </Button>;
         })}
       </Focusable>}
     </div>
     {data && data.pages > 1 && <Row>
-      <Button tone="subtle" disabled={busy || !data.page} click={() => turn(-1)}>L2 Prev</Button>
+      <Button tone="subtle" disabled={busy || !data.page} click={() => turn(-1)}>{t("L2 Prev")}</Button>
       <small>{data.page + 1} / {data.pages}</small>
-      <Button tone="subtle" disabled={busy || data.page + 1 >= data.pages} click={() => turn(1)}>Next R2</Button>
+      <Button tone="subtle" disabled={busy || data.page + 1 >= data.pages} click={() => turn(1)}>{t("Next R2")}</Button>
     </Row>}
     <Row>
-      <Button tone="subtle albumClear" disabled={busy || !selected.length} click={gallery.clear}>Clear</Button>
+      <Button tone="subtle albumClear" disabled={busy || !selected.length} click={gallery.clear}>{t("Clear")}</Button>
       <Button tone="active albumConfirm" disabled={busy || !selected.length} click={confirm}>
-        {selected.length ? "Attach · " + selected.length + "/" + limit : "A Select · up to 4"}
+        {selected.length ? t("Attach · {count}", { count: selected.length + "/" + limit }) : t("A Select · up to 4")}
       </Button>
     </Row>
   </div>;
@@ -117,12 +121,13 @@ export function AlbumPreview({ items, zoom, setZoom, edit, remove, busy }: {
   items: AlbumImage[]; zoom?: AlbumImage; setZoom: (value?: AlbumImage) => void;
   edit: () => void; remove: () => void; busy: boolean;
 }) {
+  const { t } = useStrings();
   return <Row>
     {items.map((item, i) => <Button key={item.id} tone={"albumThumb" + (zoom === item ? " checked" : "")}
         click={() => setZoom(zoom === item ? undefined : item)}>
-      <img src={item.src} alt={"Preview screenshot " + (i + 1)} />
+      <img src={item.src} alt={t("Preview screenshot {index}", { index: i + 1 })} />
     </Button>)}
-    <Button tone="subtle albumEdit" disabled={busy} click={edit}>Edit</Button>
-    <Button tone="subtle albumEdit" disabled={busy} click={remove}>{items.length === 1 ? "Remove" : "Clear"}</Button>
+    <Button tone="subtle albumEdit" disabled={busy} click={edit}>{t("Edit")}</Button>
+    <Button tone="subtle albumEdit" disabled={busy} click={remove}>{items.length === 1 ? t("Remove") : t("Clear")}</Button>
   </Row>;
 }

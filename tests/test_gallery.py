@@ -97,6 +97,18 @@ class Screenshots(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(history[-1]["screenshots"][0]["id"], "12")
         self.assertEqual(images, [selected["items"][0]["src"]])
 
+    async def test_language_change_preserves_attachment_and_localizes_only_implicit_prompt(self):
+        self.shot(12, 1)
+        shot, = (await self.call("screenshots"))["screenshots"]["items"]
+        attachment = (await self.call("attach_screenshots", ids=[shot["id"]]))["attachment"]
+        await self.call("ui_language", language="zh")
+        result = await self.call("send", attachment=attachment["id"], text="", locale="en")
+        self.assertNotIn("error", result)
+        await self.agent.task
+        self.assertEqual(self.agent.journal.history()[0]["content"], "请描述这张截图")
+        await self.call("ui_language", language="en")
+        self.assertEqual(self.agent.journal.history()[0]["content"], "请描述这张截图")
+
     async def test_symlinks_and_bad_images_cannot_replace_a_shot(self):
         path = self.shot(13, 1)
         outside = self.home / "outside.jpg"

@@ -171,7 +171,7 @@ class Accounts:
                     raise
             return self.check(ident)["access_token"]
 
-    async def command(self, op, ident):
+    async def command(self, op, ident, language="en"):
         if op == "cancel" and self.action == "login" and self.link:
             self.login.close()
             await asyncio.gather(self.task, return_exceptions=True)
@@ -190,7 +190,7 @@ class Accounts:
             raise ValueError("Invalid account action")
         if op == "login":
             save(self.file, self.data)
-            login = oidc.Login()
+            login = oidc.Login(language)
             self.link = await login.start(self.data["host"], self.records.get(ident, {}))
             self.login = login
         self.action, self.notice, self.focus = op, "", ident or ""

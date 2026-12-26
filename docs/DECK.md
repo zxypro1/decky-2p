@@ -2,9 +2,9 @@
 
 Start testing in a single-player game with a working save. Record your SteamOS, Steam Client, and Decky Loader versions along with whether you use an LCD or OLED Deck. Keep real API keys, private chats, and screenshots showing account details out of bug reports.
 
-2P 0.1.2 is an English-first update to 0.1.1. The interface and new sign-in pages are in English, while the assistant continues to reply in the player's language. Local voice transcription defaults to English on new installs, preserves existing language settings, and supports Chinese and Auto. Model access and billing are separate from local plugin tools. 2P has no built-in web search, no official affiliation with Valve or OpenAI, and no guarantee of free usage or uninterrupted game performance.
+In 0.1.3, `More` → `Settings` → `Interface language` lets you follow Steam or choose English or Simplified Chinese. If you upgrade with the sidebar open, close and reopen it to load the new interface. The assistant replies in the player's language. Local voice transcription defaults to English on new installs, preserves existing language settings, and supports Chinese and Auto. Model access and billing are separate from local plugin tools. 2P has no built-in web search, no official affiliation with Valve or OpenAI, and no guarantee of free usage or uninterrupted game performance.
 
-See [README](../README.md), [Building from source](BUILD.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.2](RELEASE-0.1.2.md) for companion documentation.
+See [README](../README.md), [Building from source](BUILD.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.3](RELEASE-0.1.3.md) for companion documentation.
 
 ## Prerequisites
 
@@ -14,12 +14,12 @@ See [README](../README.md), [Building from source](BUILD.md), [Scope and develop
 
 ## Installation
 
-1. In Desktop Mode, save `2P-0.1.2.zip` and `2P-0.1.2.zip.sha256.txt` to `~/Downloads`.
+1. In Desktop Mode, save `2P-0.1.3.zip` and `2P-0.1.3.zip.sha256.txt` to `~/Downloads`.
 2. Open Konsole and verify the archive checksum. Continue only after `sha256sum` reports `OK`.
 
 ```bash
 cd ~/Downloads
-sha256sum -c 2P-0.1.2.zip.sha256.txt
+sha256sum -c 2P-0.1.3.zip.sha256.txt
 ```
 
 3. Switch back to Gaming Mode, enable Developer Mode in Decky settings, and install the local ZIP from the Developer tab. Confirm that the plugin name appears as `2P`.
@@ -27,11 +27,11 @@ sha256sum -c 2P-0.1.2.zip.sha256.txt
 
 ```bash
 folder="$(mktemp -d)"
-cp ~/Downloads/2P-0.1.2.zip "$folder/"
+cp ~/Downloads/2P-0.1.3.zip "$folder/"
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$folder"
 ```
 
-Enter `http://127.0.0.1:8765/2P-0.1.2.zip` in the Developer tab under `Install from URL`.
+Enter `http://127.0.0.1:8765/2P-0.1.3.zip` in the Developer tab under `Install from URL`.
 
 ## Local voice
 
@@ -56,16 +56,17 @@ When the Deck cannot reach Hugging Face, download the original file below on ano
 
 ## Verification
 
+- Version 0.1.3 passed 79 Python tests and 20 frontend tests. A Steam Deck upgraded from 0.1.2 with its ChatGPT connection, current chat, and Whisper preferences intact. After reopening Quick Access, the sidebar followed Steam's `schinese` setting. Switching to English in the sidebar, choosing Simplified Chinese in full screen, and returning to System worked without restarting Steam. The sign-in callback was tested offline.
 - On December 27, 2026, a Steam Deck OLED upgraded from v0.1.1 to v0.1.2 via Decky Loader from the verified ZIP. ChatGPT still reported as linked, and the existing local Whisper Chinese setting and readiness survived. All 76 Python tests and 17 frontend tests passed.
 - The sidebar measured 300 x 390 CSS pixels with a 231 px message height, or 270 px when expanded. Normal, expanded, and full screen layouts each kept the input box, Y Voice, and ☰ Send visible with no outer scrolling. Simulated D-pad events on the physical Deck reached Full screen, More, History, and the workspace, and focus returned to Full screen.
 - A simulated Menu press sent the local `/tree` command in each layout, cleared that draft, and left history unchanged. No live model calls ran during this check. Older test records below refer to previous versions only.
 
-### Rerunning manual checks for English 0.1.2
+### Checking interface languages in 0.1.3
 
-After installing `2P-0.1.2.zip` on a Deck, run a focused pass to confirm the English-first changes before moving to the full checklist.
+After installing `2P-0.1.3.zip`, reopen Quick Access and check both languages before moving to the full checklist.
 
-- Confirm that primary navigation, `Settings`, `Voice settings`, `Game screen`, `Screenshots`, `History`, `More`, and the new ChatGPT sign-in pages render cleanly in English with no truncated controls or leftover Chinese labels.
-- Verify that a new install defaults local voice to English, while an upgrade from 0.1.1 keeps any previously saved Chinese or `Auto` language choice.
+- In `More` → `Settings` → `Interface language`, verify that `System` follows Steam. Choose `简体中文` in the sidebar, switch to `English` in full screen, and reopen the panel to verify the saved choice. Check the sign-in page and controller hints for truncated labels.
+- Verify that a new install defaults local voice to English, while an upgrade keeps any previously saved Chinese or `Auto` language choice.
 - Send one message in English and one in another language to confirm that the assistant still answers in the player's language.
 - Re-check D-pad navigation in the sidebar, `Expand` view, and `Full screen` view using physical buttons in a game, and verify sleep and wake behavior.
 

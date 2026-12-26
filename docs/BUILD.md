@@ -10,7 +10,7 @@ Compiling the bundled Whisper binary also requires GCC/G++, CMake, Ninja, Vulkan
 npm ci
 npm run package
 cd release
-sha256sum -c 2P-0.1.2.zip.sha256.txt
+sha256sum -c 2P-0.1.3.zip.sha256.txt
 ```
 
 ## Windows and WSL

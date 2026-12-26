@@ -6,7 +6,7 @@ from twop.service import Service
 class Plugin:
     async def _main(self):
         async def notify(phase):
-            await decky.emit("phase", phase)
+            await decky.emit("phase", phase, self.service.agent.config["uiLanguage"])
 
         self.service = Service(decky.DECKY_USER_HOME, decky.DECKY_PLUGIN_SETTINGS_DIR, notify)
 

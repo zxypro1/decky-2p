@@ -35,13 +35,16 @@ class Service:
     async def dispatch(self, req):
         op, a = req["op"], self.agent
         game = game_context(req.get("game"))
+        language = a.config["uiLanguage"]
+        if language == "auto":
+            language = "zh" if req.get("locale") == "zh" else "en"
         extra = {}
         voice_key = a.config["profiles"].get("OpenAI", {}).get("key")
         if isinstance(op, str) and op.startswith("chatgpt_"):
             if a.busy:
                 raise ValueError("Stop the current task first")
             previous = a.scope
-            await a.accounts.command(op[8:], req.get("account"))
+            await a.accounts.command(op[8:], req.get("account"), language)
             if a.accounts.action and a.config["provider"] == "ChatGPT":
                 def sync_history(_):
                     if previous != a.scope:
@@ -56,6 +59,8 @@ class Service:
             result = await asyncio.to_thread(self.gallery.page, req.get("page", 0), req.get("size", 4),
                                              req.get("filter"), req.get("refresh", False))
             return {"screenshots": result}
+        elif op == "ui_language":
+            a.set_ui_language(req.get("language"))
         elif op == "settings":
             a.configure(req)
             self.attachment = None
@@ -81,7 +86,10 @@ class Service:
                 if text.strip().startswith(("!", "/compact")):
                     raise ValueError("Remove attachments or enter a question first")
                 if not text.strip():
-                    text = "Describe these screenshots" if len(sources) > 1 else "Describe this screenshot"
+                    if language == "zh":
+                        text = "请描述这些截图" if len(sources) > 1 else "请描述这张截图"
+                    else:
+                        text = "Describe these screenshots" if len(sources) > 1 else "Describe this screenshot"
             a.start(text, game, image, op, sources=sources)
             if image:
                 self.attachment = None

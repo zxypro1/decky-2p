@@ -1,3 +1,4 @@
+import { useStrings } from "./i18n";
 import { Fragment, memo } from "react";
 import type { ReactNode } from "react";
 import { lexer } from "marked";
@@ -8,9 +9,9 @@ const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 
 // Only produce React text and known elements. Model output must never open a
 // URL, fetch an image, or inject HTML into Steam's shared UI.
-function render(tokens: Token[], depth = 0): ReactNode {
+function render(tokens: Token[], image: string, depth = 0): ReactNode {
   if (depth > 32) return tokens.map(t => t.raw).join("");
-  const children = (items: Token[]) => render(items, depth + 1);
+  const children = (items: Token[]) => render(items, image, depth + 1);
   const cells = (row: Tokens.TableCell[]) => row.map((cell, i) => {
     const Cell = cell.header ? "th" : "td";
     return <Cell key={i} style={{ textAlign: cell.align || "left" }}>{children(cell.tokens)}</Cell>;
@@ -48,7 +49,7 @@ function render(tokens: Token[], depth = 0): ReactNode {
       </table>;
       case "link": return <span key={i} className="mdLink">{children(t.tokens)}
         {!t.autolink && t.href && t.href !== t.text && <small> ({t.href})</small>}</span>;
-      case "image": return <span key={i}>[Image{t.text && " · " + t.text}]</span>;
+      case "image": return <span key={i}>[{image}{t.text && " · " + t.text}]</span>;
       default: return item.raw;
     }
   });
@@ -56,8 +57,9 @@ function render(tokens: Token[], depth = 0): ReactNode {
 
 // Refreshes and draft edits should only reparse a message when its text changes.
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  const { t } = useStrings();
   try {
-    return <div className="md">{render(lexer(text, { gfm: true, breaks: true }))}</div>;
+    return <div className="md">{render(lexer(text, { gfm: true, breaks: true }), t("Image"))}</div>;
   } catch {
     return <div className="mdRaw">{text}</div>;
   }
