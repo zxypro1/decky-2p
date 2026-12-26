@@ -4,7 +4,13 @@ Start testing in a single-player game with a working save. Record your SteamOS, 
 
 2P 0.1.2 is an English-first update to 0.1.1. The interface and new sign-in pages are in English, while the assistant continues to reply in the player's language. Local voice transcription defaults to English on new installs, preserves existing language settings, and supports Chinese and Auto. Model access and billing are separate from local plugin tools. 2P has no built-in web search, no official affiliation with Valve or OpenAI, and no guarantee of free usage or uninterrupted game performance.
 
-See [README](../README.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.2](RELEASE-0.1.2.md) for companion documentation.
+See [README](../README.md), [Building from source](BUILD.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.2](RELEASE-0.1.2.md) for companion documentation.
+
+## Prerequisites
+
+- Steam Deck on x86-64 AVX2 SteamOS with glibc 2.38+, `libvulkan.so.1`, and Decky Loader installed.
+- Separate access to a model provider, such as a ChatGPT subscription, an OpenAI API key, Claude, Grok, Gemini, or an OpenAI-compatible HTTPS or loopback HTTP endpoint (for example `http://127.0.0.1:11434/v1`). No model access or free usage is included.
+- System tools used by Deck features. Audio recording uses `parec` or `pw-record`. Live frame capture uses `gamescopectl` and `xprop`. ChatGPT sign-in verifies signatures with `/usr/bin/openssl`. Screenshots larger than 3 MiB are optionally resized in memory with system `ffmpeg`.
 
 ## Installation
 
