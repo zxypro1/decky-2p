@@ -43,25 +43,25 @@ def project(home, location, protected=()):
     rel = Path(location)
     if rel.is_absolute():
         if not rel.is_relative_to(home):
-            raise ValueError("请选择家目录内的文件夹")
+            raise ValueError("Choose a folder inside your home directory")
         rel = rel.relative_to(home)
     root = scoped(home, str(rel)).resolve(strict=True)
     if (not root.is_dir() or not root.is_relative_to(home) or root == home
             or any(p.startswith(".") for p in root.relative_to(home).parts)
             or any(root.is_relative_to(p) or p.is_relative_to(root) for p in protected)):
-        raise ValueError("请选择家目录下独立的项目文件夹")
+        raise ValueError("Choose a dedicated project folder inside your home directory")
     return root
 
 
 def folders(home, location, protected, page=0):
     """List one level for the local picker. No file contents or model calls."""
     if not isinstance(location, str) or not isinstance(page, int) or page < 0:
-        raise ValueError("目录参数无效")
+        raise ValueError("Invalid directory parameter")
     root = scoped(home, location or ".")
     rel = root.relative_to(home)
     if (any(p.startswith(".") or not p.isprintable() for p in rel.parts)
             or any(root.is_relative_to(p) for p in protected)):
-        raise ValueError("此目录不可浏览")
+        raise ValueError("Cannot browse this directory")
     names = []
     with os.scandir(root) as entries:
         for entry in entries:
@@ -85,23 +85,23 @@ def folders(home, location, protected, page=0):
 
 def scoped(root, rel):
     if not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
-        raise ValueError("仅限项目内相对路径")
+        raise ValueError("Only relative paths inside the project are allowed")
     path = root
     for part in Path(rel).parts:
         path = path / part
         if forbidden(part) or path.is_symlink():
-            raise ValueError("禁止访问链接或敏感路径")
+            raise ValueError("Symlinks and sensitive paths are blocked")
     if root.resolve(strict=True) != root or not path.resolve().is_relative_to(root):
-        raise ValueError("项目路径已变化")
+        raise ValueError("Project path changed")
     return path
 
 
 def read_text(path):
     if not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > LIMIT:
-        raise ValueError("仅限 128 KiB 以内、无硬链接的普通文件")
+        raise ValueError("Only regular files up to 128 KiB with no hard links are allowed")
     data = path.read_bytes()
     if len(data) > LIMIT or b"\0" in data:
-        raise ValueError("文件过大或为二进制")
+        raise ValueError("File is too large or binary")
     return data.decode("utf-8")
 
 
@@ -116,7 +116,7 @@ def inspect(root, name, args):
                                 if not forbidden(p.name) and not p.is_symlink())[:250])[:10000]
     pattern = args["pattern"]
     if not isinstance(pattern, str) or not 0 < len(pattern) <= 300:
-        raise ValueError("无效搜索词")
+        raise ValueError("Invalid search query")
     hits, budget, remaining = [], 4096, 4 * 1024 * 1024
     for folder, dirs, files in os.walk(path):
         dirs[:] = sorted(d for d in dirs if not forbidden(d) and not (Path(folder) / d).is_symlink())
@@ -150,7 +150,7 @@ def inspect(root, name, args):
 
 async def run_shell(root, command, timeout=45):
     if os.geteuid() == 0:
-        raise ValueError("2P 拒绝以 root 权限运行命令")
+        raise ValueError("2P refuses to run commands as root")
     env = {k: os.environ[k] for k in ("HOME", "LANG", "USER", "PATH", "TMPDIR") if k in os.environ}
     env.update(CI="1", MAKEFLAGS="-j2", CMAKE_BUILD_PARALLEL_LEVEL="2")
     proc = await asyncio.create_subprocess_exec(
@@ -184,28 +184,28 @@ def change(path, name, args):
     if name == "edit":
         old = args["old_text"]
         if before is None or not old or before.count(old) != 1:
-            raise ValueError("目标文本须恰好出现一次")
+            raise ValueError("Target text must appear exactly once")
         after = before.replace(old, args["new_text"], 1)
     else:
         after = args["content"]
     if len(after.encode()) > LIMIT or "\0" in after:
-        raise ValueError("仅能写入 128 KiB 以内的文本")
+        raise ValueError("Writes are limited to 128 KiB of text")
     try:
         from difflib import unified_diff
     except ImportError:
-        preview = "修改前\n" + (before or "") + "\n修改后\n" + after
+        preview = "Before\n" + (before or "") + "\nAfter\n" + after
     else:
         preview = "\n".join(unified_diff((before or "").split("\n"), after.split("\n"),
                                          fromfile="before", tofile="after", lineterm=""))
     if len(preview) > 16000:
-        raise ValueError("差异过长，请拆分修改")
+        raise ValueError("Diff is too long. Split the edit.")
     return before, after, preview
 
 
 def apply(root, rel, before, after):
     path = scoped(root, rel)
     if (read_text(path) if path.exists() else None) != before:
-        raise ValueError("审批期间文件有变动，请重新读取")
+        raise ValueError("File changed during approval. Read it again.")
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as fp:
         temp = Path(fp.name)
@@ -224,31 +224,31 @@ def safe_preview(text):
     if any((ord(c) < 32 and c not in "\n\t") or 127 <= ord(c) <= 159
            or 0x200b <= ord(c) <= 0x200f or 0x2028 <= ord(c) <= 0x202e
            or 0x2060 <= ord(c) <= 0x206f or c == "\ufeff" for c in text):
-        raise ValueError("拒绝含不可见控制符的操作，请改用显式转义")
+        raise ValueError("Invisible control characters blocked. Use explicit escapes.")
     return text
 
 
 async def execute(root, name, args, approve):
     if root is None or name not in SPECS:
-        raise ValueError("未授权工具")
+        raise ValueError("Unauthorized tool")
     if name in ("ls", "read", "find", "grep"):
         return await asyncio.to_thread(inspect, root, name, args)
     if os.geteuid() == 0:
-        raise ValueError("2P 不执行 root 写入")
+        raise ValueError("2P does not write files as root")
     if name == "bash":
         command = args["command"]
         if not isinstance(command, str) or not 0 < len(command) <= 3000:
-            raise ValueError("命令为空或过长")
-        if not await approve(name, "主机命令 · 可访问项目外文件和网络", safe_preview(command)):
+            raise ValueError("Command is empty or too long")
+        if not await approve(name, "Host command · Can access files outside the project and the network", safe_preview(command)):
             return "Command rejected by user. Do not retry."
         return await run_shell(scoped(root, "."), command)
     rel = safe_preview(args["path"])
     if "\n" in rel or "\t" in rel:
-        raise ValueError("路径不能包含制表符或换行")
+        raise ValueError("Path cannot contain tabs or line breaks")
     before, after, preview = await asyncio.to_thread(change, scoped(root, rel), name, args)
     if before == after:
         return "Unchanged"
-    if not await approve(name, rel, safe_preview(preview.replace("\r", "\\r")) or "新建空文件"):
+    if not await approve(name, rel, safe_preview(preview.replace("\r", "\\r")) or "Create empty file"):
         return "Change rejected by user. Do not retry."
     apply(root, rel, before, after)
     return "Updated " + rel

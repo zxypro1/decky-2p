@@ -30,7 +30,7 @@ class Service:
             async with self.lock:
                 return await self.dispatch(req)
         except (KeyError, OSError, ValueError, TypeError, asyncio.TimeoutError) as exc:
-            return {"error": str(exc)[:200] if isinstance(exc, ValueError) else "操作失败，请检查路径、权限和设备"}
+            return {"error": str(exc)[:200] if isinstance(exc, ValueError) else "Action failed. Check path, permissions, and device."}
 
     async def dispatch(self, req):
         op, a = req["op"], self.agent
@@ -39,7 +39,7 @@ class Service:
         voice_key = a.config["profiles"].get("OpenAI", {}).get("key")
         if isinstance(op, str) and op.startswith("chatgpt_"):
             if a.busy:
-                raise ValueError("请先停止当前任务")
+                raise ValueError("Stop the current task first")
             previous = a.scope
             await a.accounts.command(op[8:], req.get("account"))
             if a.accounts.action and a.config["provider"] == "ChatGPT":
@@ -76,12 +76,12 @@ class Service:
             text, image, sources = req.get("text", ""), None, None
             if req.get("attachment"):
                 if not self.attachment or op != "send" or req["attachment"] != self.attachment[0]:
-                    raise ValueError("附件已失效，请重新选择截图")
+                    raise ValueError("Attachment expired. Select the screenshot again.")
                 _, image, sources = self.attachment
                 if text.strip().startswith(("!", "/compact")):
-                    raise ValueError("请先移除附件或输入问题")
+                    raise ValueError("Remove attachments or enter a question first")
                 if not text.strip():
-                    text = "请描述这些截图" if len(sources) > 1 else "请描述这张截图"
+                    text = "Describe these screenshots" if len(sources) > 1 else "Describe this screenshot"
             a.start(text, game, image, op, sources=sources)
             if image:
                 self.attachment = None
@@ -90,7 +90,7 @@ class Service:
             items = await asyncio.to_thread(self.gallery.select, req.get("ids"))
             names = req.get("names") or {}
             if not isinstance(names, dict):
-                raise ValueError("游戏信息不正确")
+                raise ValueError("Invalid game info")
             sources = [dict(id=item["game"], name=str(names.get(item["game"]) or "App " + item["game"])[:150])
                        for item in items]
             ident = uuid4().hex
@@ -101,7 +101,7 @@ class Service:
             self.attachment = None
         elif isinstance(op, str) and op.startswith("voice_"):
             if self.rec.task and op != "voice_cancel":
-                raise ValueError("请先完成录音")
+                raise ValueError("Finish recording first")
             await self.voice.command(req, voice_key)
         elif op == "record":
             # Freeze destination and context for this recording, including during downloads.
@@ -117,9 +117,9 @@ class Service:
             elif recording:
                 extra["draft"] = await self.rec.finish(*recording)
             else:
-                raise ValueError("没有待转写的录音")
+                raise ValueError("No recording to transcribe")
         elif op != "state":
-            raise ValueError("未知操作")
+            raise ValueError("Unknown action")
         voice = self.voice.snapshot(voice_key)
         local = isinstance(self.recording[0], tuple) if self.recording else voice["ready"] and voice["source"] != "cloud"
         return {"state": {**a.snapshot(int(req.get("offset", 0))), "voice": voice, "localVoice": local}, **extra}

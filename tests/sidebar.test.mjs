@@ -94,7 +94,7 @@ globalThis.window = {
 };
 
 async function attachLocalScreenshot(view) {
-  for (const label of ["更多", "本地截图", null, "加入对话 · 1/4"]) {
+  for (const label of ["More", "Screenshots", null, "Attach · 1/4"]) {
     const button = view.root.findAllByType("button").find(b =>
       label ? b.children.includes(label) : b.props.className.includes("albumCard"));
     assert(button && !button.props.disabled, label || "album card");
@@ -127,13 +127,13 @@ test("Decky bundle, controller navigation, game context, album attachment and vo
   });
   assert.deepEqual(commands.map(c => c.op), ["state"]);
   assert.match(JSON.stringify(view.toJSON()), /Toy game/);
-  assert.match(JSON.stringify(view.toJSON()), /自动读取当前画面/);
+  assert.match(JSON.stringify(view.toJSON()), /can check the game screen/);
   const composer = view.root.findByProps({className:"composer"});
-  assert.deepEqual(composer.findAllByType("button").map(b => b.children.join("")), ["Y 语音","☰ 发送"]);
+  assert.deepEqual(composer.findAllByType("button").map(b => b.children.join("")), ["Y Voice","☰ Send"]);
   assert.equal(panel().props.actionDescriptionMap[14], undefined);
   await press(14);
   await type("hi");
-  assert.equal(panel().props.actionDescriptionMap[14], "发送");
+  assert.equal(panel().props.actionDescriptionMap[14], "Send");
   await press(14, true);
   assert.deepEqual(commands.map(c => c.op), ["state"]);
   await act(async () => {
@@ -155,8 +155,8 @@ test("Decky bundle, controller navigation, game context, album attachment and vo
   assert(!commands.some(c => c.op === "capture" || c.op === "screenshots"));
   await attachLocalScreenshot(view);
   assert.equal(view.root.findAllByType("img").length, 2);
-  assert.equal(panel().props.actionDescriptionMap[14], "发送");
-  await click("☰ 发送");
+  assert.equal(panel().props.actionDescriptionMap[14], "Send");
+  await click("☰ Send");
   assert.equal(commands.at(-1).attachment, "album");
   assert.equal(commands.at(-1).game.name, "Toy game");
   assert.equal(view.root.findAllByType("img").length, 1);
@@ -169,10 +169,10 @@ test("Decky bundle, controller navigation, game context, album attachment and vo
   assert.equal(view.root.findByType("entry").props.value, "testing");
   await press(5);
   assert.equal(state.mode, "chat");
-  await click("更多");
-  await click("设置");
+  await click("More");
+  await click("Settings");
   assert.equal(view.root.findAllByType("entry").filter(i => i.props.bIsPassword).length, 1);
-  await click("返回");
+  await click("Back");
   await press(6);
   assert.equal(view.root.findByType("entry").props.value, "testing");
 });
@@ -182,7 +182,7 @@ test("automatic game screen setting and compact activity in the conversation", a
   state.mode = "chat";
   state.messages = [
     {role:"assistant", text:"", tools:["read_game_screen"]},
-    {role:"tool", screen:true, text:"已读取当前游戏画面", tools:[]},
+    {role:"tool", screen:true, text:"Game screen captured", tools:[]},
     {role:"assistant", text:"向左走", tools:[]},
   ];
   state.total = state.messages.length;
@@ -196,15 +196,15 @@ test("automatic game screen setting and compact activity in the conversation", a
   });
   const button = label => view.root.findAllByType("button").find(b => b.children.includes(label));
   const click = label => act(async () => button(label).props.onClick());
-  assert.equal(view.root.findByProps({className:"screenNote"}).children.join(""),"已读取当前游戏画面");
+  assert.equal(view.root.findByProps({className:"screenNote"}).children.join(""),"Game screen captured");
   assert.equal(view.root.findAllByProps({className:"msg assistant"}).length,1);
-  assert.doesNotMatch(JSON.stringify(view.toJSON()), /read_game_screen|查看工具输出|X 截图/);
-  await click("更多");
-  await click("设置");
-  assert.match(button("自动读取").props.className, /active/);
-  await click("关闭");
+  assert.doesNotMatch(JSON.stringify(view.toJSON()), /read_game_screen|View tool output|X Capture/);
+  await click("More");
+  await click("Settings");
+  assert.match(button("Auto").props.className, /active/);
+  await click("Off");
   assert.equal(state.autoScreen,true);
-  await click("保存");
+  await click("Save");
   assert.equal(commands.at(-1).autoScreen,false);
   assert.equal(state.autoScreen,false);
 });
@@ -213,7 +213,7 @@ test("each send samples the current Steam app even before the panel refreshes", 
   const before = structuredClone(state);
   const original = window.SteamUIStore.MainRunningApp;
   state.mode = "chat";
-  state.messages = [{role:"user", text:"下一步呢", tools:[], screenNote:"已读取当前游戏画面"}];
+  state.messages = [{role:"user", text:"下一步呢", tools:[], screenNote:"Game screen captured"}];
   state.total = 1;
   const plugin = (await import("../dist/index.js")).default();
   let view;
@@ -225,7 +225,7 @@ test("each send samples the current Steam app even before the panel refreshes", 
     window.SteamUIStore.MainRunningApp = original;
   });
   const first = commands.length;
-  assert.equal(view.root.findByProps({className:"screenNote"}).children.join(""), "已读取当前游戏画面");
+  assert.equal(view.root.findByProps({className:"screenNote"}).children.join(""), "Game screen captured");
   for (const app of [original, {appid: 123, display_name:"Second game"}, undefined]) {
     await act(async () => view.root.findByType("entry").props.onChange({target:{value:"现在呢"}}));
     window.SteamUIStore.MainRunningApp = app;
@@ -270,7 +270,7 @@ test("expanded chat supports editing, voice, screenshots, sending and returning 
   assert(view.root.findByProps({role:"log"}));
   await press(3);
   assert.equal(commands.at(-1).op, "attach_screenshots");
-  assert.doesNotMatch(JSON.stringify(view.toJSON()), /X 重截|X 截图/);
+  assert.doesNotMatch(JSON.stringify(view.toJSON()), /X Retake|X Capture/);
   await press(4);
   assert.equal(commands.at(-1).op, "record");
   await press(4);
@@ -279,7 +279,7 @@ test("expanded chat supports editing, voice, screenshots, sending and returning 
   await press(2);
   assert.equal(view.root.findByType("entry").props.value, "keep me");
   assert.equal(view.root.findAllByType("img").length, 2);
-  await clickButton("展开");
+  await clickButton("Expand");
   await press(16);
   assert.equal(view.root.findByType("entry").props.value, "keep me");
   const thumb = view.root.findByProps({className:"btn albumThumb"});
@@ -291,7 +291,7 @@ test("expanded chat supports editing, voice, screenshots, sending and returning 
   await press(13);
   await press(14);
   assert(!commands.some(c => c.op === "send"));
-  await clickButton("历史");
+  await clickButton("History");
   assert.equal(commands.at(-1).op, "tree");
   await press(2);
   await press(14);
@@ -348,8 +348,8 @@ test("native full screen owns one panel, keeps drafts and preview, and returns t
   expectFlow("row", "row");
   await type("sidebar");
   await attachLocalScreenshot(view);
-  await click("展开");
-  await click("全屏");
+  await click("Expand");
+  await click("Full screen");
   assert.equal(focusCount, 0);
   assert.equal(view.toJSON(), null);
   assert.equal(root().findByType("modal").props.modalClassName, "twoPWindow");
@@ -361,7 +361,7 @@ test("native full screen owns one panel, keeps drafts and preview, and returns t
   assert.equal(root().findByType("entry").props.value, "sidebar");
   await press(3);
   assert(!commands.some(c => c.op === "capture"));
-  assert.doesNotMatch(JSON.stringify(modal.toJSON()), /X 重截|X 截图/);
+  assert.doesNotMatch(JSON.stringify(modal.toJSON()), /X Retake|X Capture/);
   await act(async () => root().findByProps({className:"btn albumThumb"}).props.onClick());
   assert(root().findByProps({className:"attachment zoom"}));
   await press(2);
@@ -372,7 +372,7 @@ test("native full screen owns one panel, keeps drafts and preview, and returns t
   await press(2);
   assert(modal);
   assert.equal(commands.at(-1).op, "discard");
-  await click("历史");
+  await click("History");
   assert.equal(commands.at(-1).op,"tree");
   await press(2);
   assert(modal);
@@ -382,20 +382,20 @@ test("native full screen owns one panel, keeps drafts and preview, and returns t
   assert.equal(root().findByProps({className:"stage"}).props["data-expanded"], true);
   assert.equal(root().findByType("entry").props.value, "wide");
   assert.equal(commands.filter(c => c.op === "send").length, 0);
-  await click("全屏");
-  assert.equal(root().findByProps({className:"twoP full"}).props.actionDescriptionMap[14],"发送");
+  await click("Full screen");
+  assert.equal(root().findByProps({className:"twoP full"}).props.actionDescriptionMap[14],"Send");
   await press(14);
   assert.deepEqual(commands.filter(c => c.op === "send").map(c => [c.text,c.attachment]), [["wide","album"]]);
-  await click("开发 R1");
+  await click("Code R1");
   assert.equal(state.mode, "dev");
   await press(5);
   assert.equal(state.mode, "chat");
-  await click("B　返回侧栏");
+  await click("B Back to sidebar");
   assert(!modal);
   assert.equal(focusCount, 2);
   assert.equal(root().findByType("entry").props.value, "");
   assert.equal(root().findAllByProps({className:"attachment"}).length,0);
-  await click("全屏"); // unloading the plugin must dismiss it as well
+  await click("Full screen"); // unloading the plugin must dismiss it as well
 });
 
 test("Steam gallery works without a game and preserves cross-page selection, preview and draft", async t => {
@@ -424,13 +424,13 @@ test("Steam gallery works without a game and preserves cross-page selection, pre
     detail: {button}, preventDefault() {}, stopPropagation() {},
   }));
   await act(async () => root().findByType("entry").props.onChange({target:{value:"compare"}}));
-  assert(!button("X 截图"));
+  assert(!button("X Capture"));
   assert(!commands.some(c=>c.op==="screenshots"));
-  await click("更多");
-  await click("本地截图");
+  await click("More");
+  await click("Screenshots");
   assert.equal(cards().length,4);
   assert.equal(root().findByProps({className:"albumTiles"}).props["flow-children"],"grid");
-  assert(!button("只看当前"));
+  assert(!button("This game"));
   await click(cards()[1]);
   await press(8);
   assert.equal(cards().length,3);
@@ -439,11 +439,11 @@ test("Steam gallery works without a game and preserves cross-page selection, pre
   assert(cards()[1].props.className.includes("checked"));
   await press(14);
   assert(!commands.some(c=>c.op==="send"));
-  await click("加入对话 · 2/4");
+  await click("Attach · 2/4");
   assert.deepEqual(commands.at(-1).ids, ["img1", "img4"]);
   assert.equal(root().findByType("entry").props.value,"compare");
   assert(!commands.some(c=>c.op==="send"));
-  await click("全屏");
+  await click("Full screen");
   await click(root().findAllByProps({className:"btn albumThumb"})[1]);
   const preview = () => root().findByProps({className:"transcript"}).findByProps({className:"albumZoom"});
   assert.match(preview().findByType("small").children.join(""), /2\/2/);
@@ -452,7 +452,7 @@ test("Steam gallery works without a game and preserves cross-page selection, pre
   await press(8);
   assert.match(preview().findByType("small").children.join(""), /2\/2/);
   await press(2);
-  await click("调整");
+  await click("Edit");
   assert.equal(cards().length,6);
   assert(cards()[4].props.className.includes("checked"));
   await click(cards()[0]);
@@ -460,10 +460,10 @@ test("Steam gallery works without a game and preserves cross-page selection, pre
   assert(cards()[3].props.disabled);
   await press(2);
   assert.equal(root().findAllByProps({className:"btn albumThumb"}).length,2);
-  await click("本地截图");
-  await click("清空");
+  await click("Screenshots");
+  await click("Clear");
   await click(cards()[0]);
-  await click("加入对话 · 1/4");
+  await click("Attach · 1/4");
   assert.equal(root().findAllByProps({className:"btn albumThumb"}).length,1);
   await press(2);
   await press(14);
@@ -486,18 +486,18 @@ test("current-game filter does not discard selected screenshots from other games
     await b.props.onClick();
   });
   const cards = () => view.root.findAllByType("button").filter(b=>b.props.className.includes("albumCard"));
-  await click("更多");
-  await click("本地截图");
+  await click("More");
+  await click("Screenshots");
   await act(async () => cards()[1].props.onClick());
-  await click("只看当前");
+  await click("This game");
   assert.equal(commands.at(-1).filter,"42");
   assert(cards().every(b=>!b.props.className.includes("checked")));
   await act(async () => cards()[0].props.onClick());
-  await click("全部游戏");
+  await click("All games");
   assert(cards()[1].props.className.includes("checked"));
-  await click("加入对话 · 2/4");
+  await click("Attach · 2/4");
   assert.deepEqual(commands.at(-1).ids,["img1","img0"]);
-  await click("清空");
+  await click("Clear");
   assert.equal(commands.at(-1).op,"remove");
 });
 
@@ -541,9 +541,9 @@ test("Markdown renders safely in messages and streamed replies across both Steam
     assert.deepEqual(live.findByType("code").children, ["echo hello"]);
   };
   check();
-  await act(async () => root().findAllByType("button").find(b=>b.children.includes("展开")).props.onClick());
+  await act(async () => root().findAllByType("button").find(b=>b.children.includes("Expand")).props.onClick());
   check();
-  await act(async () => root().findAllByType("button").find(b=>b.children.includes("全屏")).props.onClick());
+  await act(async () => root().findAllByType("button").find(b=>b.children.includes("Full screen")).props.onClick());
   check();
 });
 
@@ -564,12 +564,12 @@ test("full screen allows reviewing approvals without any implicit decision", asy
     assert(btn && !btn.props.disabled);
     await btn.props.onClick();
   });
-  await click("全屏");
+  await click("Full screen");
   assert.equal(modal.root.findByProps({className:"pad feed code"}).children[0], "+hello");
-  await click("B　返回侧栏");
+  await click("B Back to sidebar");
   assert(commands.every(c => c.op === "state"));
-  await click("全屏");
-  await click("拒绝");
+  await click("Full screen");
+  await click("Deny");
   assert.equal(commands.at(-1).op, "decide");
   assert.equal(commands.at(-1).allow, false);
   assert.equal(commands.at(-1).id, "review");
@@ -598,9 +598,9 @@ test("folder picker navigates without typing, preserves settings on cancel and a
   const press = button => act(async () => root().findByProps({className:modal ? "twoP full" : "twoP"}).props.onButtonDown({
     detail:{button}, preventDefault() {}, stopPropagation() {},
   }));
-  await click("选择项目文件夹");
+  await click("Choose project folder");
   assert.equal(root().findAllByType("entry").length, 0);
-  assert(button("选择此文件夹").props.disabled);
+  assert(button("Use this folder").props.disabled);
   await press(8);
   assert(button("其他"));
   await press(7);
@@ -608,28 +608,28 @@ test("folder picker navigates without typing, preserves settings on cancel and a
   await click("项目 A");
   await press(2);
   assert(button("项目 A"));
-  await click("取消");
+  await click("Cancel");
   assert(!commands.some(c => c.op === "settings" || c.op === "send"));
-  await click("全屏");
-  await click("选择项目文件夹");
+  await click("Full screen");
+  await click("Choose project folder");
   await click("Projects");
   await click("项目 A");
-  await click("选择此文件夹");
+  await click("Use this folder");
   assert.equal(state.workspace, "Projects/项目 A");
-  await click("切换项目");
+  await click("Switch project");
   assert.equal(commands.at(-1).path, "Projects/项目 A");
-  await click("家目录");
+  await click("Home");
   await press(2);
   assert(modal);
-  await click("B　返回侧栏");
-  await click("更多");
-  await click("设置");
-  assert(!root().findAllByType("button").some(b => b.children.join("").includes("自检")));
-  await click("更换文件夹");
-  await click("上一级");
-  await click("选择此文件夹");
+  await click("B Back to sidebar");
+  await click("More");
+  await click("Settings");
+  assert(!root().findAllByType("button").some(b => b.children.join("").includes("self-test")));
+  await click("Change folder");
+  await click("Up");
+  await click("Use this folder");
   assert.equal(state.workspace, "Projects/项目 A");
-  await click("保存");
+  await click("Save");
   assert.equal(state.workspace, "Projects");
   assert(!commands.some(c => ["send","record","capture"].includes(c.op)));
 });
@@ -753,9 +753,9 @@ test("the action row stays at the bottom of the composer during a reply", async 
   });
   await act(async () => { view = renderer.create(plugin.content); });
   const composer = view.root.findByProps({className:"composer"});
-  assert.match(composer.findByType("small").children.join(""), /待处理 2 条/);
+  assert.match(composer.findByType("small").children.join(""), /Queued 2/);
   assert.deepEqual(composer.children.at(-1).findAllByType("button").map(b=>b.children.join("")),
-    ["插话","排队","停止"]);
+    ["Steer","Queue","Stop"]);
 });
 
 test("long errors remain in the message area next to an independent composer in all chat layouts", async t => {
@@ -778,12 +778,12 @@ test("long errors remain in the message area next to an independent composer in 
     assert.equal(log.findAllByType("entry").length,0);
     const composer = stage.findByProps({className:"composer"});
     assert(composer.findByType("entry"));
-    assert(composer.findAllByType("button").some(b=>b.children.includes("☰ 发送")));
+    assert(composer.findAllByType("button").some(b=>b.children.includes("☰ Send")));
   };
   verify();
-  await click("展开");
+  await click("Expand");
   verify();
-  await click("全屏");
+  await click("Full screen");
   verify();
 });
 
@@ -823,7 +823,7 @@ test("resizing follows the bottom without pulling readers out of older messages"
   await act(async () => { box.scrollTop = 85; scroll(); });
   await act(async () => { box.scrollHeight += 400; resize(); });
   assert.equal(box.scrollTop, 85);
-  const jump = view.root.findAllByType("button").find(b => b.children.includes("回到最新 ↓"));
+  const jump = view.root.findAllByType("button").find(b => b.children.includes("Jump to latest ↓"));
   await act(async () => jump.props.onClick());
   assert.equal(box.scrollTop, 1000);
 });
@@ -853,49 +853,49 @@ test("ChatGPT browser handoff, remount, model selection and logout confirmation"
     Object.assign(state,before);
   });
   await mount();
-  await click("设置模型和项目");
-  assert(button("保存").props.disabled);
+  await click("Set model and project");
+  assert(button("Save").props.disabled);
   assert(!view.root.findAllByType("entry").some(e=>e.props.bIsPassword));
-  await click("改用 OpenAI API Key");
+  await click("Switch to OpenAI API key");
   assert(view.root.findAllByType("entry").some(e=>e.props.bIsPassword));
-  await click("使用 ChatGPT 订阅");
-  await click("使用 ChatGPT 继续");
+  await click("Use ChatGPT plan");
+  await click("Continue with ChatGPT");
   assert.deepEqual(opened[0], ["http://127.0.0.1:1455/start/demo_1",0,true]);
-  await click("取消登录");
-  await click("使用 ChatGPT 继续");
+  await click("Cancel sign-in");
+  await click("Continue with ChatGPT");
   await act(async () => view.unmount());
   state.chatgpt = {action:"", focus:"acct", link:"", welcome:true, accounts:[
     {id:"acct", label:"1", allowed:true, signed:true, models:[{id:"a",name:"First"},{id:"b",name:"Second"}]},
   ]};
   await mount();
-  await click("知道了");
+  await click("Got it");
   const next = view.root.findAllByType("button").filter(b=>b.children.includes("›")).at(-1);
   await act(async () => next.props.onClick());
-  await click("保存");
+  await click("Save");
   const command = commands.at(-1);
   assert.equal(command.account,"acct");
   assert.equal(command.model,"b");
   assert.equal(command.provider,"ChatGPT");
   assert(!("key" in command));
-  assert(!button("设置模型和项目"));
+  assert(!button("Set model and project"));
   const noUsage = () => assert(!(modal || view).root.findAllByType("button")
-    .some(b => b.children.join("").includes("用量")));
+    .some(b => b.children.join("").includes("usage")));
   noUsage();
   state.error = "ChatGPT 429";
-  await click("全屏");
+  await click("Full screen");
   noUsage();
-  await click("更多");
-  assert(button("管理用量 ↗"));
-  await click("返回");
-  await click("B　返回侧栏");
+  await click("More");
+  assert(button("Manage usage ↗"));
+  await click("Back");
+  await click("B Back to sidebar");
   noUsage();
-  await click("更多");
-  await click("管理用量 ↗");
+  await click("More");
+  await click("Manage usage ↗");
   assert.equal(opened.at(-1)[0],"https://chatgpt.com/settings/usage");
-  await click("设置");
-  await click("退出账号");
+  await click("Settings");
+  await click("Sign out");
   assert.notEqual(commands.at(-1).op,"chatgpt_logout");
-  await click("确认退出");
+  await click("Confirm sign-out");
   assert.equal(commands.at(-1).op,"chatgpt_logout");
 });
 
@@ -924,14 +924,14 @@ test("Y opens voice setup, handles cancellation and preserves draft and manual s
   await attachLocalScreenshot(view);
   await press(4);
   assert(!commands.some(c=>c.op==="record"));
-  await click("下载并启用");
+  await click("Download and enable");
   assert.equal(commands.at(-1).model,"base");
   assert.equal(view.root.findByProps({role:"progressbar"}).props["aria-valuenow"],0);
-  await click("取消下载");
+  await click("Cancel download");
   assert.equal(commands.at(-1).op,"voice_cancel");
-  await click("自动");
+  await click("Auto");
   assert.equal(commands.at(-1).language,"auto");
-  await click("Vulkan 优先");
+  await click("Prefer Vulkan");
   assert.equal(commands.at(-1).device,"vulkan");
   state.voice.installed = ["base"];
   state.voice.ready = true;
@@ -942,17 +942,17 @@ test("Y opens voice setup, handles cancellation and preserves draft and manual s
   assert.equal(commands.at(-1).op,"record");
   await press(2);
   assert.equal(commands.at(-1).op,"discard");
-  await click("更多");
-  await click("语音设置");
-  await click("删除模型");
+  await click("More");
+  await click("Voice settings");
+  await click("Delete model");
   assert.notEqual(commands.at(-1).op,"voice_delete");
-  await click("确认删除");
+  await click("Confirm delete");
   assert.equal(commands.at(-1).op,"voice_delete");
   await press(2);
-  await click("设置");
+  await click("Settings");
   const input = () => view.root.findAllByType("entry").find(c=>c.props.bIsPassword);
   await act(async()=>input().props.onChange({target:{value:"temporary"}}));
-  await click("语音设置");
+  await click("Voice settings");
   await press(2);
   assert.equal(input().props.value,"temporary");
   assert(!commands.some(c=>c.op==="send"));

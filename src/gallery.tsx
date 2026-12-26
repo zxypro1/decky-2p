@@ -19,7 +19,7 @@ export function useGallery(full: boolean) {
       setView(current => current === next ? { filter, data, error } : current);
     void listScreenshots({ op: "screenshots", page, size: columns * 2, refresh, filter }).then(
       r => finish(r.screenshots, r.error),
-      () => finish(undefined, "无法打开 Steam 相册，请重试")
+      () => finish(undefined, "Could not open Steam screenshots. Try again.")
     );
   }
   function turn(delta: number) {
@@ -43,7 +43,7 @@ export function useGallery(full: boolean) {
   };
 }
 
-const date = new Intl.DateTimeFormat("zh-CN", {
+const date = new Intl.DateTimeFormat("en-US", {
   year: "2-digit", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 
@@ -70,18 +70,18 @@ export function Gallery({ gallery, game, busy, cancel, run }: {
   if (!view) return null;
   return <div className="gallery">
     <div className="albumHeader">
-      <Button tone="subtle albumBack" disabled={busy} click={cancel}>B 返回</Button>
-      <b>本地截图{data && " · " + data.total}</b>
+      <Button tone="subtle albumBack" disabled={busy} click={cancel}>B Back</Button>
+      <b>Screenshots{data && " · " + data.total}</b>
       {(game || view.filter) && <Button tone={view.filter ? "active" : "subtle"} disabled={busy}
-        click={() => load(0, view.filter ? undefined : game?.id)}>{view.filter ? "全部游戏" : "只看当前"}</Button>}
+        click={() => load(0, view.filter ? undefined : game?.id)}>{view.filter ? "All games" : "This game"}</Button>}
     </div>
     <div className="albumGrid" ref={grid}>
       {view.error ? <><div className="warn">{view.error}</div>
-        <Button click={() => load(0, view.filter, true)}>重试</Button></>
-      : !data ? <small>正在读取 Steam 截图…</small>
+        <Button click={() => load(0, view.filter, true)}>Retry</Button></>
+      : !data ? <small>Loading Steam screenshots…</small>
       : !data.items.length ? <div className="intro">
-        <b>{view.filter ? "当前游戏还没有截图" : "本机还没有 Steam 截图"}</b>
-        <p>游戏中按 Steam + R1 截图，再打开这里。</p>
+        <b>{view.filter ? "No screenshots for this game yet" : "No Steam screenshots on this Deck yet"}</b>
+        <p>Press Steam + R1 in a game to take a screenshot, then reopen this view.</p>
       </div>
       : <Focusable className="albumTiles" flow-children="grid">
         {data.items.map(item => {
@@ -90,7 +90,7 @@ export function Gallery({ gallery, game, busy, cancel, run }: {
           return <Button key={item.id} tone={"albumCard" + (order >= 0 ? " checked" : "")}
             disabled={busy || (order < 0 && selected.length >= limit)} click={() => gallery.toggle(item)}>
             <span className="albumFrame">
-              {item.thumb ? <img src={item.thumb} alt="" /> : <span>无缩略图</span>}
+              {item.thumb ? <img src={item.thumb} alt="" /> : <span>No preview</span>}
               {order >= 0 && <b>{order + 1}</b>}
             </span>
             <span className="albumName" title={name}>{name}</span>
@@ -100,14 +100,14 @@ export function Gallery({ gallery, game, busy, cancel, run }: {
       </Focusable>}
     </div>
     {data && data.pages > 1 && <Row>
-      <Button tone="subtle" disabled={busy || !data.page} click={() => turn(-1)}>L2 上页</Button>
+      <Button tone="subtle" disabled={busy || !data.page} click={() => turn(-1)}>L2 Prev</Button>
       <small>{data.page + 1} / {data.pages}</small>
-      <Button tone="subtle" disabled={busy || data.page + 1 >= data.pages} click={() => turn(1)}>下页 R2</Button>
+      <Button tone="subtle" disabled={busy || data.page + 1 >= data.pages} click={() => turn(1)}>Next R2</Button>
     </Row>}
     <Row>
-      <Button tone="subtle albumClear" disabled={busy || !selected.length} click={gallery.clear}>清空</Button>
+      <Button tone="subtle albumClear" disabled={busy || !selected.length} click={gallery.clear}>Clear</Button>
       <Button tone="active albumConfirm" disabled={busy || !selected.length} click={confirm}>
-        {selected.length ? "加入对话 · " + selected.length + "/" + limit : "A 选图 · 最多 4 张"}
+        {selected.length ? "Attach · " + selected.length + "/" + limit : "A Select · up to 4"}
       </Button>
     </Row>
   </div>;
@@ -120,9 +120,9 @@ export function AlbumPreview({ items, zoom, setZoom, edit, remove, busy }: {
   return <Row>
     {items.map((item, i) => <Button key={item.id} tone={"albumThumb" + (zoom === item ? " checked" : "")}
         click={() => setZoom(zoom === item ? undefined : item)}>
-      <img src={item.src} alt={"预览截图 " + (i + 1)} />
+      <img src={item.src} alt={"Preview screenshot " + (i + 1)} />
     </Button>)}
-    <Button tone="subtle albumEdit" disabled={busy} click={edit}>调整</Button>
-    <Button tone="subtle albumEdit" disabled={busy} click={remove}>{items.length === 1 ? "移除" : "清空"}</Button>
+    <Button tone="subtle albumEdit" disabled={busy} click={edit}>Edit</Button>
+    <Button tone="subtle albumEdit" disabled={busy} click={remove}>{items.length === 1 ? "Remove" : "Clear"}</Button>
   </Row>;
 }

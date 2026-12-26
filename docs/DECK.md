@@ -1,150 +1,184 @@
-# 2P 在 Steam Deck 上的安装与验证
+# Installing and verifying 2P on Steam Deck
 
-建议先在有存档的单机游戏中试。记录 SteamOS、Steam Client、Decky Loader 版本，以及 LCD / OLED 机型。请勿把真实密钥、私人对话或带账号的截图放进反馈。
+Start testing in a single-player game with a working save. Record your SteamOS, Steam Client, and Decky Loader versions along with whether you use an LCD or OLED Deck. Keep real API keys, private chats, and screenshots showing account details out of bug reports.
 
-## 本轮实测
+2P 0.1.2 is an English-first update to 0.1.1. The interface and new sign-in pages are in English, while the assistant continues to reply in the player's language. Local voice transcription defaults to English on new installs, preserves existing language settings, and supports Chinese and Auto. Model access and billing are separate from local plugin tools. 2P has no built-in web search, no official affiliation with Valve or OpenAI, and no guarantee of free usage or uninterrupted game performance.
 
-2026-12-26，Steam Deck OLED（Galileo），SteamOS 3.9.10（20261217.1），Steam 稳定通道，Gamescope 3.16.30.2，Decky Loader v4.0.0。通过 Windows 已配对的 SteamOS Devkit SSH 连接，使用 Decky 本地 ZIP 安装和重载。未关闭 SteamOS 只读保护。
+See [README](../README.md), [Scope and developer interface](SCOPE.md#capabilities), and [Release notes for 0.1.2](RELEASE-0.1.2.md) for companion documentation.
 
-### 0.1.1 手柄导航修复与 Steam 退出游戏卡顿排查
+## Installation
 
-2026-12-26 至 27 日，Steam 客户端构建号 1797911173。以下时间为 Deck 本地时间。
+1. In Desktop Mode, save `2P-0.1.2.zip` and `2P-0.1.2.zip.sha256.txt` to `~/Downloads`.
+2. Open Konsole and verify the archive checksum. Continue only after `sha256sum` reports `OK`.
 
-- 23:35:29 记录到最后一次 2P 请求。23:35:32 快捷菜单隐藏，之后出现过 Steam 虚拟菜单。23:35:37 Steam 主菜单打开。23:35:38 共享界面的 JavaScript 日志中断。23:35:41 Steam 记录游戏进程移除。此后直到 23:43:23 恢复渲染进程，未见主菜单正常隐藏的记录。
-- Steam 的网页渲染主线程持续占满单核，内存升至约 3.8 GB，快捷菜单和界面调试都无响应。SSH 和 Decky 服务仍正常。CSS Loader 首次报告脚本调用超时是在 23:35:47，超时本身无法证明调用者导致卡死。仅终止卡住的渲染进程后，Steam 重新创建了界面，设备使用者实按 B 和「…」确认恢复。
-- 2P 的旧版向 `Focusable` 传入了无效方向。该版 Steam 遇到此值会输出 `Unhandled flow-children` 并回退。0.1.1 将按钮行和全屏左右分栏设为 `row`，侧栏、全屏导航栏及工作区设为 `column`，保留相册的 `grid`。同样两轮侧栏、展开、更多、全屏和返回操作，两版分别记录到 8 次 2P 请求。0.1.0 报错 63 次，0.1.1 为 0 次。
+```bash
+cd ~/Downloads
+sha256sum -c 2P-0.1.2.zip.sha256.txt
+```
 
-用 Steam 启动系统自带的限时 Vulkan 样例，收起快捷菜单后，从主菜单选择「退出游戏」并确认。下面列出每种状态下一次已核实的退出。对照组保留了 Decky 服务和 2P 后端，确保客户端未挂载 2P 界面。另一次仍有缓存面板的尝试不计入对照。故障发生时预览版与 0.1.0 的前端文件逐字节相同。
+3. Switch back to Gaming Mode, enable Developer Mode in Decky settings, and install the local ZIP from the Developer tab. Confirm that the plugin name appears as `2P`.
+4. If your Decky installer accepts only a URL, copy the archive into an isolated empty directory and serve it over loopback while opening the Steam UI that hosts Decky. Switching between Desktop Mode and Gaming Mode can terminate a running terminal process. Press Ctrl+C in that terminal when you finish.
 
-| 主动退出时的状态 | 导航方向错误 | 结果 |
-| --- | ---: | --- |
-| 未加载 2P 前端 | 0 | 正常退出 |
-| 打开并收起 2P 0.1.0 | 14 | 正常退出 |
-| 打开并收起 2P 0.1.1 | 0 | 正常退出 |
+```bash
+folder="$(mktemp -d)"
+cp ~/Downloads/2P-0.1.2.zip "$folder/"
+python3 -m http.server 8765 --bind 127.0.0.1 --directory "$folder"
+```
 
-0.1.1 实测，按确认时主菜单已隐藏，约 73 ms 后菜单重新可见，约 251 ms 后样例从运行列表消失，约 535 ms 后菜单再次隐藏。此时 2P 面板已卸下。观测只记录显隐和焦点事件计数，未记录画面。对照未重现卡死，也未触发当时的虚拟菜单，无法排除偶发的交互影响。
+Enter `http://127.0.0.1:8765/2P-0.1.2.zip` in the Developer tab under `Install from URL`.
 
-现有证据更符合 Steam 在退出游戏时处理窗口焦点的问题。[Valve 问题单 13679](https://github.com/ValveSoftware/steam-for-linux/issues/13679) 中相同客户端构建的跟踪显示主菜单重现后可发生反复聚焦和失焦。[问题单 13993](https://github.com/ValveSoftware/steam-for-linux/issues/13993) 记录了停用 Decky 后仍有卡顿的案例。本机原始卡顿没有留下可定位函数的调用栈，修复导航报错不能保证解决 Steam 卡顿。建议优先使用游戏自己的退出菜单，或先回到 Steam 主页再退出。
+## Local voice
 
-0.1.1 通过 74 项 Python 和 17 项前端测试。在实机上模拟方向键，焦点可依次从「展开」移到「全屏」和「更多」，全屏内可从「新对话」下移到「历史」并向右进入工作区。退出全屏后焦点返回入口。安装目录的 30 个文件与发布包一致。SHA-256 为 `e11603fc1d96a7148183bd4b793955804f64282043edf06f177c3919f5138079`。
+Local voice models are optional downloads handled separately from cloud inference. Local transcription runs on the Deck without sending audio to a model provider.
 
-### 0.1.0 发布包复核
+1. On a fresh install with no API key saved, press Y. During the first Base Q5 download, select `Cancel` and confirm that no partial model becomes active. Retry the download, wait for checksum verification, and press B to return. Use L2 and R2 to page through `Voice settings`.
+2. Disconnect from the network, press Y, and say a short test sentence such as "Please help me figure out how to clear the next level in this game." Press B to discard. Record again and press Y to transcribe. Check the draft text, any existing text, and manual attachments, and confirm that no message was sent. Also test closing `…` while recording, hitting the 30-second limit, sleep and wake, and saying a project name in `Code` mode.
+3. Open `More`, go to `Voice settings`, switch the language to `Auto` or select Small Q5, and reload the plugin to verify that settings persist. Delete the active model and press Y to confirm that 2P returns to `Voice settings`. A saved OpenAI API key never routes local recordings to the cloud automatically.
+4. In the same game scene, compare Base Q5 and Small Q5 on both CPU and Vulkan using the same phrase. Record the delay between pressing Y and text appearing, any transcription errors, and any frame-time changes. Preferring Vulkan does not guarantee GPU execution. Switch back to CPU if you see stutters or transcription failures.
+5. Before uninstalling, you can delete managed models from `Voice settings`. Voice files stored outside the plugin directory can remain after uninstall. Keep any personal models and project files that you still need.
 
-- 两次构建均通过 74 项 Python 测试和 17 项前端测试，在同一 WSL 环境中得到相同的 10,133,753 字节 ZIP。SHA-256 为 `b7fe2ae302a604e4003c02aa1a28e2d4cc03b8461acc482bf070c0672cd22c0d`。
-- 在 Deck 独立临时目录中用发布包和样例数据检查空状态启动、相册选图、消息与分支、压缩、导出、开发读写与命令的批准和拒绝、卸载后重载。使用模拟模型和空项目。本机 Base Q5 配合包内 whisper-cli 在 CPU 上转写了合成英文语音。临时目录已移除。
-- Decky 从预览版升级后显示 0.1.0，原订阅仍处于已连接状态，本机语音可用。安装目录的 30 个文件与 ZIP 逐字节相同。除解释器缓存外无额外文件，临时上传已移除。
-- 普通与展开侧栏的外层高度、内容高度均为 440 px，发送行与下沿间距为 0。全屏覆盖 854×534 的逻辑窗口。三种布局均用模拟 ☰ 触发本地 `/tree`，发送键下沿内 1 px 命中。三个视图均未留下草稿，历史节点和消息数保持不变。连续三轮展开、全屏、返回和关闭均只保留一个活动面板，七次状态请求耗时 2 至 4 ms。
-- 已安装的 Agent 通过六轮隔离的读屏决策验证。图片来自插件素材，未读取或发送玩家画面。此次复核沿用此前的真实授权和对话结果，未再次消耗订阅额度。模拟决策覆盖范围见下表。
+If 2P reports that no audio was captured, check SteamOS microphone input and mute settings, and confirm that `parec` or `pw-record` runs on the Deck. If `whisper-cli` is missing, verify that you installed the full ZIP. In Desktop Mode, run `~/homebrew/plugins/2P/bin/whisper-cli --help` to inspect startup errors. Leave SteamOS read-only protection enabled.
 
-恢复后收起快捷菜单，连续采样四个 10 秒窗口，渲染主线程 CPU 占用为单核的 0.8% 至 5.1%，该进程的常驻内存为 404 至 416 MiB。此数据包含 Steam 和其他插件。
+## Offline installation
 
-### 开发期间的分项验证
+When the Deck cannot reach Hugging Face, download the original file below on another device. Keep the exact filename, copy it to `~/.local/share/2p/models/` on the Deck, reopen the sidebar, and choose `Enable`. First use checks the SHA-256 hash. Make sure you save the binary model file rather than a web page HTML response. Legacy user-supplied GGML models go at `~/.local/share/2p/whisper.bin`, and you are responsible for checking their source and integrity.
 
-| 项目 | 实测结果 |
-| --- | --- |
-| 构建与加载 | Debian 12 / WSL 2、Node 24.12.0、Python 3.11、CMake 3.25。74 个 Python 测试和 17 个前端测试通过。安装后的 30 个文件与 ZIP 一致。 |
-| 入口与侧栏 | Decky 列表内图标改用 1em 后测得 16×16，中心距行左边 32 px、上边 20 px，与另外 23 个插件一致。Steam 的共享脚本窗口为 1×1，侧栏窗口为 854×454。2P 聊天页利用 Decky 面板底部 20 px 的空白，并取消自身 4 px 的下边距。外层内容和容器高度均为 440 px，焦点移到底栏时整页位移为 0。 |
-| 展开与全屏 | 普通和展开侧栏消息区高度分别为 231 和 270 CSS 像素。两种视图的发送行都在第 420 至 454 像素，底部留白为 0，距下沿 1 px 处仍命中发送按钮。按 L2 翻阅长对话时仅消息内容移动。全屏占满 854×534 的 Steam 逻辑窗口，四角和底栏均可点击。实测方向键能从左栏进入输入区，历史和语音设置可返回。退出全屏后焦点回到入口，保留展开状态及编辑过的草稿。 |
-| 发送与用量 | 普通、展开和全屏下，输入框获取焦点时模拟 ☰ 菜单键，均可执行本地 `/tree` 并进入历史页。空草稿时发送按钮变灰，重复按键事件被忽略。三个视图均能从「更多」找到管理用量，返回聊天页后入口收起。测试前后的会话节点和消息总数一致。 |
-| Markdown | 真机侧栏与全屏的正文均为 16 px，粗体与正文同行，字重 700，列表标记和行内代码均正常显示。已显示的消息未发生横向溢出。标题、表格、引用、嵌套列表、未结束的代码块和流式回复另由前端测试覆盖。 |
-| 开发 | 在侧栏和全屏验证目录浏览、翻页、取消和选择。再次进入时打开当前项目，设置页可清除选择并保存。文件写入和命令仍需逐次审批，可拒绝、批准一次或中止任务，收起侧栏后保留待处理的审批。 |
-| 游戏取帧基础验证 | 早期手动版本通过 Steam 启动限时 Vulkan 测试应用，捕获过 1280×800 的不同帧。切到 Steam 库后，游戏仍在后台时拒绝截图。该测试未向模型发送画面。新版由 Agent 按需调用同一套 Gamescope 取帧逻辑。 |
-| 自动读取游戏画面 | 实机重新挂载 2P 后，普通和展开侧栏底部只保留语音和发送。设置页默认选中自动读取，「本地截图」仍可从「更多」进入。全屏入口与 X 解绑由前端测试覆盖。 |
-| 切换游戏与追问 | 旧版曾在换游戏后漏掉读屏。当前版本移除了本地按词句提前取帧的逻辑。使用 Deck 上已安装的 Agent、独立临时目录、模拟模型和插件自带 PNG 测试六次决策。同一句问话分别模拟调用和不调用，只有收到工具请求后才读取图片。换游戏提示、历史帧过期及前台 AppID 不匹配时拒绝取帧均通过。没有采集或发送玩家画面。这项测试验证了工具调用流程，未测量真实模型的漏调率。 |
-| 本地截图 | 在没有运行游戏时打开 Steam 本地相册。侧栏每页 4 张，全屏每页 6 张。模拟方向键验证网格同列移动，跨页勾选后加入草稿。选满 4 张时第 5 张不可选。放大预览后输入框和发送键保持可见，L2 / R2 切图，B 收起。全屏调整后取消可保留原选择。清空附件后对话节点和消息数不变。未发送相册图片，多图请求使用本地样例验证。 |
-| 本机语音 | Base Q5，约 4.44 秒合成英文，CPU 两线程约 0.76 秒，Vulkan 首次约 0.89 秒、第二次约 0.29 秒。确认使用了 Vulkan0。两条路径都有错词。另通过临时音频设备和 parec 验证丢弃、转写到草稿和不自动发送。这些数据只代表本次样例。 |
-| ChatGPT | 首轮遇到地区限制，网络调整后又发现 Decky 默认信任库为空。修复后，实机浏览器显示「2P 已收到登录回调」，插件完成订阅授权并取得 9 个可用模型。对话收到回复和用量记录。模型数量以当前账号为准。 |
-| 订阅开发 | 在独立空项目中用真实订阅发起两轮推理。核对差异后仅批准写入 `hello.txt`，实测内容为 5 字节的 `hello`，模型收到工具结果并回复 `DEV_OK`。随后恢复原会话和项目设置，移除测试文件与空目录。 |
-
-设备使用者确认实体 R1 / L1 切换正常，用内置麦克风试说中文后，按 Y 可在本机转写成草稿且不会自动发送。新全屏布局的方向键检查使用模拟事件。后续需在实际游戏中实按确认焦点与输入穿透，测帧时间和休眠恢复。真实账号测试请在 [OpenAI 支持的国家和地区](https://help.openai.com/en/articles/7947663-chatgpt-supported-countries) 进行，凭据只在 Deck 浏览器里输入。
-
-### 游戏内截图判定
-
-在这台 Deck 上打开快捷菜单时，`GAMESCOPE_FOCUSED_APP` 随输入焦点切到 Steam，游戏仍在底层显示。2P 在执行截图前后都核对 `GAMESCOPE_FOCUSED_APP_GFX` 与游戏 AppID。它对应 [Gamescope 选中的底层画面](https://github.com/ValveSoftware/gamescope/blob/master/src/steamcompmgr.cpp#L5619-L5649)，与[截图类型 1](https://github.com/ValveSoftware/gamescope/blob/master/protocol/gamescope-control.xml) 匹配。缺少该属性或画面已切换时会拒绝附图。自动读取会直接将一帧发给所选模型，快速切换窗口时画面可能变化。需要先检查图片时，请在「更多 → 设置 → 游戏画面」关闭自动读取并保存，然后使用「本地截图」。
-
-## 安装
-
-1. 在桌面模式将 2P-0.1.1.zip 和 2P-0.1.1.zip.sha256.txt 存进 Downloads。
-2. 打开 Konsole，校验文件。出现 OK 后继续安装。
-
-   ~~~bash
-   cd ~/Downloads
-   sha256sum -c 2P-0.1.1.zip.sha256.txt
-   ~~~
-3. 回到游戏模式，在 Decky 设置启用开发者模式，从开发者页选择本地 ZIP 安装，确认插件名是 2P。
-4. 如果此版本的安装器只有 URL 入口，可以把包放进一个单独的空目录，在同一台 Deck 上让以下命令保持运行，同时使用能打开 Decky 的 Steam 界面。切换桌面与游戏模式可能会结束终端进程。只绑定回环地址，测试后在该终端按 Ctrl+C。
-
-   ~~~bash
-   folder="$(mktemp -d)"
-   cp ~/Downloads/2P-0.1.1.zip "$folder/"
-   python3 -m http.server 8765 --bind 127.0.0.1 --directory "$folder"
-   ~~~
-
-   在开发者页「从 URL 安装」填入 http://127.0.0.1:8765/2P-0.1.1.zip 。
-
-## 本机语音
-
-1. 新装后不填密钥，按 Y。第一次下载 Base Q5 时点取消，确认没有启用未完成的模型。重试，等校验成功，按 B 返回。可用 L2 / R2 在语音设置里翻页。
-2. 断网后按 Y，说「请帮我看看这个游戏的下一关怎么过」，按 B 丢弃。再试一次，按 Y 转写。核对草稿、原有文字和手动附图，确认没有发出消息。另试收起侧栏、录满 30 秒、休眠唤醒，以及在开发模式下说出项目名。
-3. 从「更多 → 语音设置」切换到自动识别或 Small Q5，重启插件确认设置仍在。删除当前模型后按 Y，应回到设置页。已保存的 OpenAI API Key 不会让录音自动走云端。
-4. 在同一游戏场景用同一句话比较 Base / Small、CPU / Vulkan。分别记下按 Y 到出现文字的时间、识别错误和游戏帧时间变化。Vulkan 优先不保证使用 GPU。发生卡顿或转写失败先切回 CPU。
-5. 卸载前可在语音设置里先删掉托管模型。插件目录之外的语音文件可能在卸载后保留。请保留个人模型和其他项目文件。
-
-### 离线安装模型
-
-如果 Deck 无法访问 Hugging Face，在可访问的设备上下载下表的原文件。保持文件名不变，放到 Deck 上的 `~/.local/share/2p/models/`，重新打开侧栏并选择「启用」。首次使用会核对 SHA-256。不要把下载页面的 HTML 当成模型。兼容旧版的自备 GGML 模型放在 `~/.local/share/2p/whisper.bin`，需自行确认来源和完整性。
-
-| 模型 | 文件 | SHA-256 |
+| Model | File | SHA-256 |
 | --- | --- | --- |
 | Base Q5 | [ggml-base-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin) | `422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898` |
 | Small Q5 | [ggml-small-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin) | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
 
-提示没有录到声音时，检查 SteamOS 麦克风输入和静音设置，并确认能运行 `parec` 或 `pw-record`。若缺少 whisper-cli，先确认安装的是完整 ZIP。桌面模式下可运行 `~/homebrew/plugins/2P/bin/whisper-cli --help` 检查启动错误。不要为插件关闭系统只读保护。
+## Verification
 
-## 验证 ChatGPT 登录
+- On December 27, 2026, a Steam Deck OLED upgraded from v0.1.1 to v0.1.2 via Decky Loader from the verified ZIP. ChatGPT still reported as linked, and the existing local Whisper Chinese setting and readiness survived. All 76 Python tests and 17 frontend tests passed.
+- The sidebar measured 300 x 390 CSS pixels with a 231 px message height, or 270 px when expanded. Normal, expanded, and full screen layouts each kept the input box, Y Voice, and ☰ Send visible with no outer scrolling. Simulated D-pad events on the physical Deck reached Full screen, More, History, and the workspace, and focus returned to Full screen.
+- A simulated Menu press sent the local `/tree` command in each layout, cleared that draft, and left history unchanged. No live model calls ran during this check. Older test records below refer to previous versions only.
 
-若浏览器直接显示地区不受支持，请回 2P 点「取消登录」。授权页未回调时，侧栏只能看到等待状态。请勿把浏览器地址、授权页截图或账号信息粘贴进反馈。
+### Rerunning manual checks for English 0.1.2
 
-排查连通性时应区分登录页、回调和账号权限。本次联调中，匿名脚本直接请求授权端点曾返回 530（`cf_route_error`），同一台 Deck 请求 HTML 并跟随跳转后能打开登录页。未登录时模型接口返回 401，只有授权后 2P 显示可选模型才算拉取成功。
+After installing `2P-0.1.2.zip` on a Deck, run a focused pass to confirm the English-first changes before moving to the full checklist.
 
-还要区分系统 Python 和 Decky 自带的 Python。这台 Deck 上，系统 Python 正常加载了 118 张 CA 证书，Decky 进程的默认信任库却为空。2P 现在仅在默认库没有 CA 时加载 `/etc/ssl/certs/ca-certificates.crt`，保持证书链与主机名验证。已在插件进程内确认公钥端点返回 200、缺少授权码的请求返回 400、匿名模型请求返回 401。请勿关闭证书校验。
+- Confirm that primary navigation, `Settings`, `Voice settings`, `Game screen`, `Screenshots`, `History`, `More`, and the new ChatGPT sign-in pages render cleanly in English with no truncated controls or leftover Chinese labels.
+- Verify that a new install defaults local voice to English, while an upgrade from 0.1.1 keeps any previously saved Chinese or `Auto` language choice.
+- Send one message in English and one in another language to confirm that the assistant still answers in the player's language.
+- Re-check D-pad navigation in the sidebar, `Expand` view, and `Full screen` view using physical buttons in a game, and verify sleep and wake behavior.
 
-看到「2P 已收到登录回调」后，关闭网页并查看 2P 的授权结果。临时端口在回调后关闭，刷新旧地址不能重试。如果授权码兑换失败，请从 2P 重新发起。如果已授权但模型列表获取失败，先点「刷新模型」。
+### ChatGPT sign-in checks
 
-1. 如果从 0.1.0 的预览版升级，确认原有 API Key 仍显示「已保存」，原服务的历史能打开。测试时不需要重新输入旧密钥。
-2. 「更多 → 设置 → ChatGPT → 使用 ChatGPT 继续」。第一次点「取消登录」，确认浏览器原链接失效。重新发起授权，在同一台 Deck 上登录，勾选允许使用订阅。未自动跳转时可重开浏览器，或在本机打开临时链接。不要在手机上打开。切换桌面模式如果导致插件重启，请在桌面大屏幕模式重新发起。
-3. 返回侧栏，确认首次提示、账号和模型列表。选择模型并保存。检查侧栏和全屏的聊天页都没有用量按钮。分别打开「更多」核对当前订阅、模型和「管理用量」入口。真实发送消息会消耗额度，先用无隐私内容的短消息测试。
-4. 重开面板、重新加载插件、休眠并唤醒后分别确认当前账号和模型。超过一小时后再次发消息以检查续期。不同账号的历史应互相隔离。
-5. 「退出账号 → 确认退出」后，确认需要重新登录。断网退出时，检查本机清除提示，恢复联网后在 ChatGPT 设置中断开连接。反馈时不要粘贴登录链接、回调地址、凭据文件或个人信息。
+If the browser shows that your region is unsupported, return to 2P and select `Cancel sign-in`. While waiting for a browser callback, the sidebar can show only the waiting state. Keep browser URLs, authorization page screenshots, and account details out of bug reports.
 
-## 首轮检查
+When troubleshooting connectivity, separate the sign-in page, the callback, and account access. During earlier integration testing on this Deck, an anonymous script request to the authorization endpoint returned `530` (`cf_route_error`), while an HTML request following redirects opened the login page. Unauthenticated requests to the model endpoint returned `401`. Only seeing selectable models inside 2P after sign-in confirms that model fetching succeeded.
 
-| 场景 | 操作与预期 |
+Also distinguish system Python from the Python bundled with Decky. On the test Deck, system Python loaded 118 CA certificates, whereas Decky's process started with an empty default trust store. 2P now loads `/etc/ssl/certs/ca-certificates.crt` only when the default trust store has zero CAs, keeping certificate chain and hostname verification enabled. Inside the plugin process, the public key endpoint returned `200`, a request missing an authorization code returned `400`, and an anonymous model request returned `401`. Keep certificate verification enabled.
+
+Once the browser reports `2P received the sign-in callback`, close the page and check the authorization result in 2P. The temporary loopback port closes after the callback, so refreshing the old URL cannot retry. If token exchange fails, start sign-in again from 2P. If authorization succeeds without loading models, select `Refresh models`.
+
+1. When upgrading from the 0.1.0 preview build, verify that an existing API key still shows as `Saved` and that prior service history opens without re-entering the key.
+2. Open `More`, go to `Settings`, select `ChatGPT`, and choose `Continue with ChatGPT`. On the first try, select `Cancel sign-in` and verify that the old browser link stops working. Start again, sign in on the same Deck, and approve subscription access. If the browser does not jump back automatically, reopen it or open the temporary link locally on the Deck. Avoid opening that link on a phone. If switching to Desktop Mode restarts the plugin, restart sign-in in Desktop Big Picture Mode.
+3. Return to the sidebar and check the initial notice, account label, and model list. Choose a model and select `Save`. Confirm that the `Chat` screen has no usage button in sidebar or `Full screen` views, and that `More` displays the current subscription, active model, and `Manage usage ↗`. Real prompts consume account quota, so test with a short non-private message first.
+4. Confirm that the account and model persist after reopening the panel, reloading the plugin, and waking from sleep. Send another message after more than one hour to test token renewal. Confirm that histories stay separated across accounts.
+5. Choose `Sign out` and confirm. Check that 2P requires signing in again. If signing out offline, verify the local-removal notice, then disconnect in ChatGPT settings once back online. Keep sign-in URLs, callback addresses, credential files, and personal data out of reports.
+
+### First-run checklist
+
+| Scenario | Steps and expected behavior |
 | --- | --- |
-| 启动 | 「…」内打开 2P，出现吉祥物和两个模式。默认使用侧栏，选「全屏」才会覆盖游戏。输入时 Steam 可能弹出系统键盘 |
-| 对话 | 完成授权或保存模型和密钥。进游戏后问「我正在玩什么，AppID 是多少？」。核对侧栏标题、模型回答。普通提问没有截图预览 |
-| 开发 | R1 切到开发，点「选择项目文件夹」。用方向键和 A 打开文件夹，B 返回上级，L2 / R2 翻页。点「选择此文件夹」确认，或点「取消」保留原项目。设置页的变更要点「保存」后生效 |
-| 消息区 | 发一条会产生长回复的问题。用 L2 上翻，确认流式输出不抢阅读位置。按「回到最新」恢复跟随 |
-| 侧栏高度 | 打开已有长对话，先后将焦点移到顶部和底栏，按 L2 / R2 翻阅消息。从「更多」、历史及全屏返回，检查标题、输入框和发送键一直可见，Decky 外层不随焦点滚动 |
-| 展开 | 填一条草稿并附图。按 R3 展开，编辑文字、调整选图、按 Y 转写。再按 B 返回。草稿和图片仍在，游戏保持可见。分别测试默认和较高 UI 缩放下的发送键 |
-| 发送 | 在普通、展开和全屏下输入 `/tree`，关闭软键盘后按右摇杆上方的 ☰，确认进入历史页。该命令不调用模型。空草稿且无附件、录音或审批中均不可发送 |
-| 消息排版 | 核对标题、行内粗体、嵌套列表、表格与代码块。侧栏里长行应换行，生成中的回复和完成后使用同一套样式。HTML 和远程图片不能执行或自动加载 |
-| 全屏 | 从普通或展开侧栏点「全屏」。用方向键在左右两栏间移动，编辑草稿，放大截图，按 B 先收起预览，再按 B 返回原侧栏。核对草稿与附件、键盘、四角覆盖、底部发送区。审批期间切换窗口不应替用户做决定 |
-| 缩略图 | 选「放大预览」核对画面，B 收起，按「移除」确认不会带图发送 |
-| 自动读取 | 确认当前游戏无隐私信息，提问「右上角这个图标代表什么？」。检查「已读取当前游戏画面」及回答。换位置后问「现在呢？」，切换游戏后继续问下一步的走法，检查是否重新读取并根据新游戏回答。在讨论代码时再问「现在呢？」，检查是否继续讨论代码。用不同措辞复测，记录漏调和误调。已选相册图片或关闭自动读取时，工具应不可用。保持游戏运行并切到 Steam 库，再问游戏画面，应拒绝取帧且能继续回复。普通、展开、全屏下按 X 均不触发截图 |
-| 本地截图 | 按 Steam + R1 后选择「更多 → 本地截图」。在无游戏、不同游戏运行时分别查看相册。L2 / R2 翻页，跨页选图，按角标核对顺序。加入对话后放大预览，切换全屏再调整选择，B 取消应保留原草稿。清空草稿附件后核对 Steam 原图仍在。多 Steam 用户共享设备时请尤其注意预览 |
-| 语音 | 按 Y 后说一句话，按 B 取消。再按 Y 录音，核对显示的转写服务，确认后按 Y。只出现草稿，不自动发送 |
-| 写入审批 | 让 2P 在 hello.txt 写入一行 hello。先拒绝，确认没有文件。再提出同样要求并允许，检查文件内容。审批超时为五分钟 |
-| 后台任务 | 在开发框输入 !pwd 并送出。收起侧栏、重开并批准，检查目录。再用 !sleep 10 测试停止和后台完成。只运行自己看懂的命令 |
-| 历史 | 从历史中选择旧回复后发新问题，原分支仍可找回。重新加载插件后能看到已完成的历史。压缩会调用所选模型并可能计费 |
-| 性能 | 相同游戏场景分别测插件关闭、闲置、对话生成、本机构建。记下帧时间、内存与风扇变化。低优先级不保证游戏帧率 |
-| 移除 | 先导出需要的历史。Decky 设置 → 插件 → 2P → 卸载。确认没有后台进程，检查设置目录、导出目录与测试项目是否需自行保留。不要为清理插件删除自己的工作目录 |
+| Startup | Open 2P from `…`. Confirm the mascot and two modes appear. Default view is the sidebar, and `Full screen` covers the game only when selected. Steam can open its on-screen keyboard during text entry. |
+| Chat | After signing in or saving a model and API key, launch a game and ask "What game am I playing, and what is the AppID?" Check the sidebar title and answer. Plain text questions show no screenshot preview. |
+| Code | Press R1 to switch to `Code` and select `Choose project folder`. Use the D-pad and A to open folders, B to go up, and L2 or R2 to page. Choose `Use this folder` to confirm or `Cancel` to keep the prior project. Changes in `Settings` require `Save`. |
+| Message list | Request a long reply and scroll up with L2. Streaming output must leave your scroll position alone. Select `Jump to latest ↓` to resume following. |
+| Sidebar height | Open a long thread, move focus between the top and bottom bars, and scroll with L2 and R2. Return from `More`, `History`, and `Full screen`. The header, composer, and `Send` button stay visible without scrolling the outer Decky container. |
+| Expand | Add a draft and attachment, press R3 to open `Expand`, edit text, change attachments, and press Y to record, then Y again to transcribe. Press B to return. The draft and attachments remain and the game stays visible. Test `Send` under both default and higher UI scaling. |
+| Send | In normal, expanded, and `Full screen` views, type `/tree`, close the keyboard, and press `☰` above the right stick. `History` opens locally with no model call. Sending is disabled when there is no draft text or attachment. It is also disabled while recording, generating, or approving. |
+| Markdown | Check headings, inline bold, nested lists, tables, and code blocks. Long lines wrap inside the sidebar, and streaming replies match final styling. HTML and remote images neither execute nor auto-load. |
+| Full screen | Open `Full screen` from normal or expanded sidebar. Move between the left rail and workspace with the D-pad, edit a draft, zoom a screenshot, press B once to close the preview, and press B again to return to the prior sidebar. Verify draft, attachments, keyboard, corner coverage, and bottom send bar. Switching windows during an approval must leave the decision waiting. |
+| Thumbnails | Select a draft thumbnail to zoom, press B to close, and select `Remove` to verify it is excluded when sending. |
+| Auto-read | With no private content on screen, ask "What does the icon in the top-right corner mean?" Check the notice that 2P read the current game screen and inspect the answer. Move in-game and ask "What about now?", switch games and ask how to proceed, and confirm a fresh capture matches the new game. While discussing code, ask "What about now?" and confirm the reply stays focused on code. Repeat with varied wording and note missed or unnecessary calls. When gallery images are attached or auto-read is off, the capture tool is unavailable. Switch to the Steam library with the game still running and ask about the game screen to confirm capture is refused while chat continues. Pressing X never captures a frame in any view. |
+| Screenshots | Take a screenshot with Steam+R1, then open `More` and select `Screenshots`. Test with no game running and with different games active. Page with L2 and R2, pick across pages, and check order badges. Add selections to a draft, zoom a preview, switch to `Full screen`, adjust the selection, and press B to cancel and keep the original draft. Clearing attachments leaves Steam originals intact. Take extra care when previewing on a shared Deck with multiple Steam users. |
+| Voice | Press Y, speak, and press B to cancel. Press Y again, check the displayed transcription service, and press Y to stop. Text lands in the draft without auto-sending. |
+| Write approval | Ask 2P to write a single line `hello` to `hello.txt`. Deny once and confirm the file stays absent. Repeat and approve once, then verify the file contents. Approvals time out after five minutes. |
+| Background tasks | Enter `!pwd` in `Code` mode and send. Close `…`, reopen, and approve to inspect the directory. Test `!sleep 10` for stopping and background completion. Run only commands you understand. |
+| History | Select an older reply in `History` and ask a follow-up to confirm the original branch remains reachable. Reload the plugin and confirm completed history persists. Compaction calls the selected model and can incur charges. |
+| Performance | In the same game scene, compare plugin off, idle, streaming reply, and local build. Record frame times, memory, and fan behavior. Low process priority provides no frame-rate guarantee. |
+| Removal | Export any history you want to keep. Uninstall under Decky settings, `Plugins`, `2P`. Confirm no background process remains, and decide whether to keep settings, exports, and test projects. Leave personal working directories untouched. |
 
-## 反馈模板
+### Historical hardware tests
 
-- 机型和 SteamOS、Steam Client、Decky 版本
-- 场景、按键和复现步骤
-- 预期结果与实际结果
-- 服务名称与模型 ID，请勿提供密钥
-- 是否稳定复现、能否在新会话或空白项目复现
-- 帧率或帧时间、内存、是否出现游戏输入穿透
+The records below were collected on December 26 to 27, 2026, on a Steam Deck OLED (Galileo) running SteamOS 3.9.10 (20261217.1), Steam stable channel, Gamescope 3.16.30.2, and Decky Loader v4.0.0. Connection used a Windows-paired SteamOS Devkit SSH session with Decky local ZIP installs and reloads. SteamOS read-only protection remained enabled.
+
+#### 0.1.1 D-pad navigation fix and Steam game-exit freeze investigation
+
+These observations used Steam Client build `1797911173` on December 26 to 27, 2026. All timestamps are Deck local time.
+
+- `23:35:29` marked the last recorded 2P request. At `23:35:32`, Quick Access hid and the Steam virtual menu appeared afterward. At `23:35:37`, the Steam main menu opened. At `23:35:38`, shared UI JavaScript logging stopped. At `23:35:41`, Steam recorded game process removal. No normal main-menu hide event appeared until the renderer process was recovered at `23:43:23`.
+- Steam's web renderer main thread pegged one CPU core, memory rose to about 3.8 GB, and both Quick Access and UI debugging stopped responding. SSH and the Decky service remained healthy. CSS Loader first logged a script call timeout at `23:35:47`, and a timeout alone cannot prove which component caused the freeze. Terminating only the stuck renderer process allowed Steam to recreate its UI. The tester physically pressed B and `…` to confirm recovery.
+- Older 2P builds passed an invalid direction to `Focusable`. That Steam build logs `Unhandled flow-children` and falls back. Version 0.1.1 sets button rows and the `Full screen` split pane to `row`, sets sidebars, the `Full screen` navigation rail, and the workspace to `column`, and keeps `grid` for `Screenshots`. Across two identical rounds of sidebar, `Expand`, `More`, `Full screen`, and `Back` actions, both versions recorded 8 requests to 2P. Version 0.1.0 logged 63 errors and 0.1.1 logged 0 errors.
+
+To test game exits, a timed Vulkan sample was launched through Steam, Quick Access was closed, and `Exit game` was selected and confirmed from the main menu. The table lists one verified exit per state. The control run kept the Decky service and 2P backend running while ensuring the client did not mount the 2P frontend. A separate attempt with a cached panel was excluded from the control. The preview build running during the original freeze had byte-for-byte identical frontend files to 0.1.0.
+
+| State during manual exit | Flow-children errors | Outcome |
+| --- | ---: | --- |
+| No 2P frontend loaded | 0 | Normal exit |
+| Opened and closed 2P 0.1.0 | 14 | Normal exit |
+| Opened and closed 2P 0.1.1 | 0 | Normal exit |
+
+In the 0.1.1 run, the main menu was already hidden when confirm was pressed, became visible again about 73 ms later, the sample left the running list about 251 ms later, and the menu hid again about 535 ms later. The 2P panel was unmounted by that point. Logging captured visibility and focus event counts with no video recording. The controlled runs reproduced neither the freeze nor the virtual menu, so rare interactions cannot be ruled out.
+
+Current evidence aligns with a Steam window-focus issue during game exit. Traces on the same client build in [Valve issue 13679](https://github.com/ValveSoftware/steam-for-linux/issues/13679) show repeated focus and blur events after the main menu reappears. [Valve issue 13993](https://github.com/ValveSoftware/steam-for-linux/issues/13993) documents freezes even with Decky disabled. The local freeze left no stack trace naming a faulting function, and fixing the navigation error does not establish that the Steam freeze is resolved. Prefer the game's own quit menu, or return to the Steam home screen before exiting.
+
+Version 0.1.1 passed 74 Python tests and 17 frontend tests. Simulated D-pad input on the Deck moved focus from `Expand` to `Full screen` and `More`, and inside `Full screen` moved down from `New chat` to `History` and right into the workspace. Leaving `Full screen` returned focus to the entry control. All 30 installed files matched the release archive. The SHA-256 hash was `e11603fc1d96a7148183bd4b793955804f64282043edf06f177c3919f5138079`.
+
+#### 0.1.0 release archive review
+
+- Two builds each passed 74 Python tests and 17 frontend tests and produced an identical 10,133,753-byte ZIP in the same WSL environment. The SHA-256 hash was `b7fe2ae302a604e4003c02aa1a28e2d4cc03b8461acc482bf070c0672cd22c0d`.
+- In an isolated temporary directory on the Deck with sample data, a mock model, and an empty project, the release archive passed empty-state startup, screenshot selection, messages and branching, compaction, export, `Code` read/write and command approve/deny, and uninstall plus reload. Bundled `whisper-cli` with local Base Q5 transcribed synthetic English audio on CPU. The temporary directory was removed afterward.
+- After upgrading Decky from the preview build, 0.1.0 appeared with the existing subscription still connected and local voice working. All 30 installed files matched the ZIP byte-for-byte. Only Python interpreter caches were added, and the temporary upload was removed.
+- Outer and content heights measured 440 px in both normal and expanded sidebars, with a 0 px gap below the send row. `Full screen` covered the 854×534 logical window. All three layouts ran local `/tree` with simulated `☰` and registered `Send` hits 1 px inside the bottom edge. No view left stray draft text, and history node and message counts stayed unchanged. Three consecutive cycles of `Expand`, `Full screen`, `Back`, and close kept only one active panel, with seven status requests taking 2 to 4 ms.
+- The installed agent passed six isolated screen-read decision checks using plugin asset images without reading or sending player screens. That review reused earlier live auth and chat results without spending additional subscription quota.
+
+After recovery, four consecutive 10-second idle samples with Quick Access closed measured renderer main-thread CPU at 0.8% to 5.1% of one core and resident memory at 404 to 416 MiB. Those totals include Steam and other plugins.
+
+#### Development checks
+
+| Area | Recorded result |
+| --- | --- |
+| Build and load | Built on Debian 12 / WSL 2 with Node 24.12.0, Python 3.11, and CMake 3.25. All 74 Python tests and 17 frontend tests passed. All 30 installed files matched the ZIP. |
+| Entry and sidebar | After setting the Decky list icon to `1em`, it measured 16×16 with its center 32 px from the left edge and 20 px from the top edge, matching 23 other plugins. Steam's shared script window measured 1×1 and the sidebar window measured 854×454. The 2P `Chat` page uses Decky's 20 px bottom padding and removes its own 4 px bottom margin. Outer content and container heights were 440 px with 0 page shift when focus reached the bottom bar. |
+| Expand and Full screen | Normal and expanded message areas measured 231 and 270 CSS pixels. Both send rows spanned pixels 420 to 454 with 0 bottom gap and hit-tested `Send` 1 px from the bottom edge. L2 scrolling moved only the message area. `Full screen` filled the 854×534 logical window with clickable corners and bottom bar. Simulated D-pad navigation moved from the left rail to the composer, and both `History` and `Voice settings` returned properly. Exiting `Full screen` returned focus to the entry control while keeping expand state and edited drafts. |
+| Send and usage | In normal, expanded, and `Full screen` views, simulated `☰` with the composer focused triggered local `/tree` and opened `History`. Empty drafts disabled `Send` and ignored duplicate button events. All three views exposed `Manage usage ↗` under `More` and closed it on return to `Chat`. Node and message counts stayed identical before and after. |
+| Markdown | Body text on the Deck measured 16 px in sidebar and `Full screen` views. Bold text stayed inline at weight 700, and list markers and inline code rendered cleanly with no horizontal overflow. Headings, tables, blockquotes, nested lists, unclosed code blocks, and streaming replies were covered by frontend tests. |
+| Code | Directory browsing, paging, cancel, and selection worked in sidebar and `Full screen` views. Reopening returned to the active project, and `Settings` cleared and saved the selection. File writes and commands required per-action approval with deny, approve once, and abort, preserving pending approvals when Quick Access closed. |
+| Game capture baseline | An early manual build launched a timed Vulkan test app via Steam and captured distinct 1280×800 frames. It refused capture when switching to the Steam library while the game stayed running in the background. No frame was sent to a model. Newer builds let the agent call the same Gamescope capture path on demand. |
+| Auto-read game screen | After remounting 2P on hardware, normal and expanded sidebar footers kept only voice and `Send`. `Settings` defaulted to auto-read enabled, and `Screenshots` stayed under `More`. Frontend tests covered `Full screen` entry and unbinding X. |
+| Game switching and follow-ups | Older builds could skip screen reads after switching games. The updated design removed local phrase-based pre-capture. Six decisions were tested with the installed agent, an isolated temporary directory, a mock model, and plugin PNG assets. The same question tested simulated call and no-call outcomes, reading an image only after a tool request arrived. Game-switch cues, stale history frames, and foreground AppID mismatch refusals all passed. No player screen was captured or sent. This validated tool-call flow without measuring real-model miss rates. |
+| Screenshots | Opened the Steam local gallery with no game running. Sidebar showed 4 images per page and `Full screen` showed 6 per page. Simulated D-pad navigation moved within columns, cross-page picks added items to drafts, and a 5th image was blocked at the 4-image cap. Zoom preview kept the composer and `Send` visible, L2 and R2 changed images, and B closed the preview. Canceling in `Full screen` preserved the prior selection. Clearing attachments left node and message counts unchanged. No gallery images were sent, and multi-image requests used local samples. |
+| Local voice | Using Base Q5 on roughly 4.44 seconds of synthetic English audio, two CPU threads took about 0.76 s, while Vulkan took about 0.89 s on the first run and about 0.29 s on the second run. `Vulkan0` usage was confirmed. Both paths had transcription errors. A temporary audio device with `parec` verified discard, draft insertion, and no auto-send. Numbers reflect only this sample. |
+| ChatGPT | The first run hit a region restriction, and after network adjustments Decky's default trust store was found empty. After the fix, the on-device browser showed the callback confirmation (in Chinese on that earlier build), completed subscription auth, and fetched 9 available models. Chat received replies and usage logs. Model counts depend on the account. |
+| Subscription coding | Two inference rounds ran in an isolated empty project on a real subscription. After diff review, only `hello.txt` was approved, writing 5 bytes containing `hello`. The model received the tool result and replied `DEV_OK`. Original session and project settings were restored, and the test file and empty directory were removed. |
+
+The tester confirmed that physical R1 and L1 switching worked, spoke Chinese into the built-in microphone, and pressed Y to transcribe locally into a draft with no auto-send. D-pad checks for the newer `Full screen` layout used simulated events. Physical in-game button checks for focus, input pass-through, frame times, and sleep and wake remain open. Test live accounts only within [OpenAI supported countries and regions](https://help.openai.com/en/articles/7947663-chatgpt-supported-countries) and enter credentials only in the Deck browser.
+
+### Game screenshot check
+
+When Quick Access opens on this Deck, `GAMESCOPE_FOCUSED_APP` follows input focus to Steam while the game remains visible underneath. Before and after capture, 2P compares `GAMESCOPE_FOCUSED_APP_GFX` against the game AppID. That property tracks the [underlying window selected by Gamescope](https://github.com/ValveSoftware/gamescope/blob/master/src/steamcompmgr.cpp#L5619-L5649) and matches [capture type 1](https://github.com/ValveSoftware/gamescope/blob/master/protocol/gamescope-control.xml). If the property is missing or the display switches, 2P refuses to attach the image. Auto-read sends one frame directly to the selected model, and rapid window switching can change what is on screen. To inspect images before sending, open `More`, go to `Settings`, select `Game screen`, turn auto-read `Off`, select `Save`, and use `Screenshots`.
+
+## Known issues
+
+- Steam Client build `1797911173` experienced a renderer freeze during game exit on December 26, 2026. Root cause remains unconfirmed, and the 0.1.1 navigation fix does not prove that the freeze is resolved. Prefer the game's own quit menu or return to the Steam home screen before exiting.
+- Earlier 0.1.0 and preview builds logged `Unhandled flow-children` errors in Steam because of invalid `Focusable` directions. Version 0.1.1 fixed those directions for that build.
+- Some Decky builds run Python with an empty default CA trust store. 2P falls back to `/etc/ssl/certs/ca-certificates.crt` only when the default store has zero CAs.
+- Choosing Vulkan for local voice does not guarantee GPU execution, and transcription quality varies by model and audio. Switch back to CPU if stutters or errors occur.
+- This build did not repeat checks for physical in-game focus, input pass-through, frame timing, sleep/wake, fresh account sign-in, actual voice input, or live screen questions.
+- Rapid window switching during auto-read can capture an unintended frame. Turn auto-read `Off` under `More`, `Settings`, `Game screen` when you want manual review via `Screenshots`.
+- On a shared Deck with multiple Steam users, check `Screenshots` previews carefully before attaching images.
+
+## Reporting issues
+
+Include the details below when opening a report.
+
+- Deck model (LCD or OLED) plus SteamOS, Steam Client, and Decky Loader versions
+- Screen, button presses, and reproduction steps
+- Expected behavior and actual behavior
+- Service name and model ID, with no API keys or credentials
+- Whether the issue repeats reliably or appears in a fresh session or empty project
+- Frame rate or frame time, memory usage, and any game input pass-through

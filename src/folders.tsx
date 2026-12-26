@@ -22,7 +22,7 @@ export function useFolderBrowser() {
       current === next ? { ...next, data, error } : current);
     void listFolders({ op: "folders", path, page }).then(
       r => finish(r.folders, r.error),
-      () => finish(undefined, "无法打开文件夹，请重试")
+      () => finish(undefined, "Could not open folder. Try again.")
     );
   }
   function up() {
@@ -68,15 +68,15 @@ export function FolderBrowser({ browser }: { browser: ReturnType<typeof useFolde
   if (!view) return null;
   return <div className="folderBrowser">
     <Row>
-      <Button tone="subtle" click={browser.cancel}>取消</Button>
-      <Button disabled={!view.path} click={browser.home}>家目录</Button>
-      <Button disabled={!view.path} click={browser.up}>上一级</Button>
+      <Button tone="subtle" click={browser.cancel}>Cancel</Button>
+      <Button disabled={!view.path} click={browser.home}>Home</Button>
+      <Button disabled={!view.path} click={browser.up}>Up</Button>
     </Row>
-    <div className="folderPath" dir="ltr">{view.path ? "~/" + view.path : "家目录  ~/"}</div>
+    <div className="folderPath" dir="ltr">{view.path ? "~/" + view.path : "Home ~/"}</div>
     <div className="folderList" ref={list}>
       {view.error ? <div className="warn">{view.error}</div>
-        : !data ? <small>正在打开文件夹…</small>
-        : !data.names.length ? <small>没有可浏览的子文件夹</small>
+        : !data ? <small>Opening folder…</small>
+        : !data.names.length ? <small>No subfolders to browse</small>
         : data.names.map(name =>
           <Button key={name} tone="folderItem" click={() => browser.enter(name)}>
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
@@ -87,11 +87,11 @@ export function FolderBrowser({ browser }: { browser: ReturnType<typeof useFolde
           </Button>)}
     </div>
     {data && data.pages > 1 && <Row>
-      <Button tone="subtle" disabled={!data.page} click={() => browser.turn(-1)}>L2 上页</Button>
+      <Button tone="subtle" disabled={!data.page} click={() => browser.turn(-1)}>L2 Prev</Button>
       <small>{data.page + 1} / {data.pages}</small>
-      <Button tone="subtle" disabled={data.page + 1 >= data.pages} click={() => browser.turn(1)}>下页 R2</Button>
+      <Button tone="subtle" disabled={data.page + 1 >= data.pages} click={() => browser.turn(1)}>Next R2</Button>
     </Row>}
-    <small>{data?.selectable ? "模型可读取项目文件，写入和命令需审批。" : "进入项目文件夹后选择，B 键返回。"}</small>
-    <Button tone="active chooseFolder" disabled={!data?.selectable} click={browser.confirm}>选择此文件夹</Button>
+    <small>{data?.selectable ? "The model can read project files. Edits and commands need approval." : "Open the project folder and select it. Press B to go back."}</small>
+    <Button tone="active chooseFolder" disabled={!data?.selectable} click={browser.confirm}>Use this folder</Button>
   </div>;
 }

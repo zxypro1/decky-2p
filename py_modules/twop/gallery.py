@@ -10,7 +10,7 @@ from . import media
 
 MAX_SELECTION = 4
 MAX_SOURCE = 32 * 1024 * 1024
-STALE = "截图已变化或被删除，请重新打开「本地截图」"
+STALE = "Screenshot changed or was deleted. Reopen Screenshots."
 
 
 def _entries(directory):
@@ -51,7 +51,7 @@ def _scan(home):
 
 def _read(path, stamp, limit):
     if stamp[1] > limit:
-        raise ValueError("截图过大，请选择其他截图")
+        raise ValueError("Screenshot is too large. Choose another one.")
     try:
         if path.resolve(strict=True) != path:
             raise ValueError(STALE)
@@ -70,7 +70,7 @@ def _resize(data, width):
     # Decode one image from memory, with no path, playlist or network inputs.
     codec = "png" if media.image_format(data) == "png" else "mjpeg"
     if not shutil.which("ffmpeg"):
-        raise ValueError("系统缺少 ffmpeg，无法缩小截图")
+        raise ValueError("ffmpeg is missing. Cannot resize screenshot.")
     try:
         result = subprocess.run(
             ["ffmpeg", "-loglevel", "error", "-protocol_whitelist", "pipe", "-threads", "1",
@@ -81,7 +81,7 @@ def _resize(data, width):
             check=True, timeout=4, env=media.session_env())
         return result.stdout
     except (OSError, subprocess.SubprocessError):
-        raise ValueError("无法缩小截图，请选择其他截图") from None
+        raise ValueError("Could not resize screenshot. Choose another one.") from None
 
 
 def _thumbnail(path, stamp):
@@ -110,7 +110,7 @@ class Gallery:
 
     def page(self, page=0, size=4, game=None, refresh=False):
         if type(page) is not int or page < 0 or type(size) is not int or size not in (4, 6):
-            raise ValueError("无效的截图页码")
+            raise ValueError("Invalid screenshot page")
         if refresh or not self.files:
             self.refresh()
         rows = [(key, path, stamp) for key, (path, stamp) in self.files.items()
@@ -125,7 +125,7 @@ class Gallery:
     def select(self, ids):
         if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_SELECTION
                 or not all(isinstance(key, str) for key in ids) or len(set(ids)) != len(ids)):
-            raise ValueError(f"请选择 1 到 {MAX_SELECTION} 张不同的截图")
+            raise ValueError(f"Select 1 to {MAX_SELECTION} unique screenshots")
         if any(key not in self.files for key in ids):
             raise ValueError(STALE)
         selected = []

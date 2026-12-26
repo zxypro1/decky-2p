@@ -1,55 +1,102 @@
-# 版本边界与路线
+# Scope and roadmap
 
-2P 的目标是让 Deck 玩家在 Quick Access 里完成日常对话和项目开发。首版按 [Pi 公开功能文档](https://docs.pi.dev/latest/how-pi-works) 列对照，独立实现，不复用 Pi 的源码、包、运行时或私有协议。没有做过同功能体积、内存或功耗对照，当前不能宣称已完整覆盖 Pi 或量化精简比例。
+2P (Player Two) aims to let Steam Deck players handle everyday chat and project development inside Quick Access (…). The initial release maps its feature boundaries against the [Pi public documentation](https://docs.pi.dev/latest/how-pi-works) as an independent implementation that does not reuse Pi source code, packages, runtime, or private protocols. Because no parity measurements have been run for bundle size, memory, or power draw against equivalent features, 2P makes no claim of full Pi coverage or any quantified reduction ratio.
 
-## 功能对照
+Version 0.1.2 is an English-first update to 0.1.1. The interface and new sign-in pages are in English, and the assistant continues answering in the player's language. New installs default local voice to English while preserving existing language settings and supporting Chinese and Auto. Model access and billing are separate from the plugin, and local voice models are optional downloads.
 
-| 能力 | 0.1.1 | 后续验收 |
+## Capabilities
+
+| Area | Current release (0.1.2) | Follow-up checks |
 | --- | --- | --- |
-| 循环与流式显示 | 自有 Python 异步循环，SSE、按顺序执行多工具、取消、429/服务错误重试、插话与排队 | 超长上下文溢出恢复、按模型动态预算、挂起与重连 |
-| 内置工具 | read_game_screen 按需读取前台游戏。开发模式另有 read、write、edit、bash、ls、find、grep，写入和命令需逐条审批 | 大文件分页、正则、更多图像格式、与 Pi 工具参数兼容性测试 |
-| 会话 | JSONL 父节点、继续、从历史分支、手动与按字符阈值压缩、历史消息和流式回复的 Markdown 排版、Markdown 导出 | 搜索与命名、图形树、跨项目导入、HTML 分享、恢复中断中的工具结果 |
-| 模型 | ChatGPT 订阅的 Responses 接口与模型列表，OpenAI、Grok、Gemini 的 Chat Completions 接口，Claude Messages 接口，可填其他兼容地址，推理强度随模型支持 | 更多原生协议和模型发现、成本和缓存估算、模型级推理配置 |
-| 账号 | [ChatGPT 登录](https://developers.openai.com/siwc/token-sharing-open-source)、多账号、自动续期、退出，另有 API Key 和无密钥本机兼容端点 | 已在真机验证浏览器登录、订阅授权、对话和开发写入。待验证长时间续期与多账号切换。Claude、Grok 和 Antigravity 只采用提供商明确开放给第三方的接入方式。Gemini API 与 Antigravity 订阅分别处理 |
-| 资源 | 项目根 AGENTS.md、按名称调用 SKILL.md、参数模板、@文件、!命令 | 分层指令、技能元数据发现、包管理、扩展事件、可注册工具及主题 |
-| 交互 | 原生 Decky 侧栏、保留输入的展开视图、Steam 全屏双栏、手柄、语音、自动读取游戏画面、Steam 截图相册、当前游戏元数据，另有开发用交互式命令行、单次文本 / JSON、标准输入输出 RPC 和可导入的 Agent 类 | 完整 SDK、CLI 和 RPC 的协议兼容与事件流、扩展 UI。不会引入桌面全屏终端依赖 |
-| 本机语音 | 内置 whisper.cpp，按需下载多语言 Base / Small Q5，校验、切换和删除，游戏名和项目名提示，低优先级 CPU 两线程或 Vulkan 优先，确认后填草稿 | 真机输入、短句准确率、延迟和帧时间，休眠与唤醒 |
-| 安全与性能 | 指定项目、敏感路径限制、审批 ID、防止审批期间常规文件被改写、进程组超时、nice 和两线程构建提示 | 更强的进程隔离、减少大项目 IO、功耗和帧时间真机测量 |
+| Loop and streaming | Custom Python async loop, SSE, sequential multi-tool execution, cancellation, retries for 429 and server errors, mid-run steering, and queueing | Overflow recovery for very long contexts, dynamic per-model budgets, suspend and reconnect |
+| Built-in tools | `read_game_screen` reads the foreground game on demand. Code mode adds `read`, `write`, `edit`, `bash`, `ls`, `find`, and `grep`, with per-action approval for writes and commands | Large file pagination, regex support, more image formats, parameter compatibility tests with Pi tools |
+| Sessions | JSONL parent nodes, resume, branching from history, manual compaction and character-threshold compaction, Markdown rendering for history and streaming replies, Markdown export | Search and naming, visual tree, cross-project import, HTML sharing, recovering interrupted tool results |
+| Models | ChatGPT subscription Responses endpoint and model list, OpenAI, Grok, and Gemini Chat Completions endpoints, Claude Messages endpoint, custom compatible base URLs, reasoning effort based on model support | More native protocols and model discovery, cost and cache estimates, per-model reasoning settings |
+| Accounts | [ChatGPT sign-in](https://developers.openai.com/siwc/token-sharing-open-source), multiple accounts, automatic token refresh, sign out, API keys, and keyless local compatible endpoints. Subscription sign-in for Claude, Grok, and Antigravity is not yet supported. | Browser sign-in, subscription authorization, chat, and code-mode writes passed on [earlier builds](DECK.md#historical-hardware-tests) and still need re-verification on v0.1.2. Long-running refresh and multi-account switching remain untested |
+| Resources | Project-root `AGENTS.md`, `SKILL.md` invoked by name, parameterized templates, `@file`, and `!command` | Layered instructions, skill metadata discovery, package management, extension events, registered custom tools, themes |
+| Interaction | Native Decky panel, Expand view that preserves drafts, Steam Full screen two-column layout, controller navigation, voice input, automatic game screen reading, Steam Screenshots gallery, and active game metadata. Separate optional developer tools cover an interactive CLI, single-shot text and JSON output, stdio RPC, and an importable `Agent` class | Full SDK, CLI and RPC protocol compatibility and event streams, extension UI. A desktop full-screen terminal dependency is out of scope |
+| Local voice | Built-in whisper.cpp, optional on-demand downloads of multilingual Base or Small Q5 models, checksum verification, switching, deletion, game and project name hints, low-priority 2-thread CPU or Vulkan-preferred execution, and draft insertion after confirmation. Defaults to English on new installs while preserving existing settings and supporting Chinese and Auto | Hardware input tests, short-phrase accuracy, latency and frame times, sleep and wake |
+| Safety and performance | Scoped project workspace, sensitive path restrictions, approval IDs, checks against modifying regular files during pending approval, process-group timeouts, `nice`, and 2-thread build hints | Stronger process isolation, lower I/O on large projects, hardware power and frame-time measurements |
 
-运行中的游戏名和 AppID 来自 SteamUIStore。从「本地截图」选择的图片可属于其他游戏，按用户选择顺序单独标注来源。本版没有在线攻略检索、自动读游戏内存、常驻录屏或后台监听麦克风。
+Running game names and AppIDs come from `SteamUIStore`. Images selected from Screenshots can belong to other games, and each attached image keeps its source label in selection order. This release includes no built-in web search or online guide lookup, no automatic game memory reading, no continuous screen recording, and no background microphone listening.
 
-设置项 `autoScreen` 默认为 true。对话和开发共用打包在插件内的 [game-screen 技能](../py_modules/twop/skills/game-screen/SKILL.md)。2P 每次发送时读取 Steam 当前游戏信息，与会话中上一次提问的 AppID 比较。检测到开始游戏、换游戏或退出时，会更新给模型的指令。只在构造推理请求时将历史读屏工具的结果标记为已过期，保留会话中的原文。
+### Game screen and screenshots
 
-自动读取开启、当前有游戏且未手动附图时，首轮推理提供无参数工具 `read_game_screen`，不预先取帧。模型根据系统指令、内置技能、最新游戏信息和对话上下文判断可见状态是否影响答案。相同的追问在不同上下文中可以有不同的决定。文字中的拒绝和隐私限制也由模型理解。要确保工具不可用，请关闭设置开关。
+The `autoScreen` setting (Game screen in Settings) defaults to true. Chat and Code share the bundled [game-screen skill](../py_modules/twop/skills/game-screen/SKILL.md). Every time a player sends a message, 2P reads the active game from Steam and compares it with the AppID from the previous prompt in the session. When a game starts, changes, or exits, 2P updates the instructions sent to the model. Historical screen-read tool results are marked as stale only when building the inference request, leaving the original text unchanged in the session log.
 
-只有模型发出有效工具调用后，程序才会核对前台 AppID 并取帧。每个问题最多尝试一次，项目模板、文件展开和后续工具结果不能触发读取。图片只附在下一次推理的最新用户消息上，历史只记录文字。程序在内存中比较同一游戏的前后两次图片数据是否相同，提醒模型重新判断可见目标。动画也可能改变图片数据。读取失败时仍可依据文字回答。录音、转写和相册浏览仅供用户主动操作。
+When Game screen is enabled, a game is running, and no manual image is attached, the first inference turn offers the zero-argument tool `read_game_screen` without capturing a frame up front. The model uses system instructions, the built-in skill, current game metadata, and conversation context to decide whether visible screen state affects the answer. Identical follow-up questions can produce different decisions in different contexts. Text refusals and privacy limits are also interpreted by the model. To ensure the tool is unavailable, set Game screen to Off.
 
-相册由 gallery.py 按需扫描 Steam 的 `userdata/*/760/remote/*/screenshots`。前端通过 `screenshots` 获取一页缩略图和临时 ID，侧栏每页 4 张，全屏每页 6 张。请求 `attach_screenshots` 时按顺序验证 1 到 4 个 ID 与对应文件状态，生成本次草稿的附件。浏览和选图不会调用模型。发送后附件失效，实时截图仍要求前台游戏与截图时相同。
+The plugin checks the foreground AppID and captures a frame only after the model emits a valid tool call. Each prompt allows at most one capture attempt. Project templates, file expansions, and later tool results cannot trigger a capture. The image attaches only to the latest user message on the next inference turn, and session history records text only. For the same game, the plugin compares consecutive frame bytes in memory to remind the model to reassess the visible target. Animations can also change image data. If capture fails, the model can still answer from text. Recording, transcription, and gallery browsing run only when started by the player.
 
-## 开发用接口
+The local module `gallery.py` scans Steam's `userdata/*/760/remote/*/screenshots` on demand. The frontend calls `screenshots` to fetch a page of thumbnails and temporary IDs, with 4 per page in Quick Access and 6 per page in Full screen. Sending `attach_screenshots` validates 1 to 4 IDs against their current file state in order and creates attachments for the active draft. Browsing and selecting images runs locally without calling any model. Attachments expire after sending, and live capture still requires the foreground game to match the game active at capture time.
 
-入口 main.py 处理 Decky 的 request 调用，前端在面板可见且有任务时轮询，状态变更同时通过 phase 通知。侧栏与 Steam 全屏窗口复用同一面板组件，打开全屏时侧栏暂停轮询并释放输入焦点。py_modules/twop/service.py 是本地命令路由，agent.py 管理任务，providers.py 与 responses.py 负责传输，oidc.py 和 chatgpt.py 管理 OpenAI 授权，tools.py 负责项目读写和子进程，game_screen.py 控制画面工具的可用范围，media.py 负责游戏画面和音频采集。
+## Developer interface
 
-RPC 每行一个 JSON 请求，每行返回一个带 state 或 error 的结果。send 异步返回。之后用 state 查看 partial、pending、busy。审批请求中的 id 必须来自当前 pending。CLI 客户端需自行传入游戏上下文。以下各行是独立请求示意，模型名须与自己的服务器一致。
+The entrypoint `main.py` handles Decky `request` calls. The frontend polls while the panel is visible and a task is running, and state changes also arrive through `phase` notifications. Quick Access (…) and the Steam Full screen window reuse the same panel component. Opening Full screen pauses Quick Access polling and releases input focus.
 
-~~~json
+### Local modules
+
+| Module | Responsibility |
+| --- | --- |
+| `py_modules/twop/service.py` | Local command routing |
+| `py_modules/twop/agent.py` | Task lifecycle and loop state |
+| `py_modules/twop/providers.py`, `py_modules/twop/responses.py` | HTTP transport for model inference endpoints |
+| `py_modules/twop/oidc.py`, `py_modules/twop/chatgpt.py` | OpenAI authorization and account handling |
+| `py_modules/twop/tools.py` | Local project file operations and subprocesses |
+| `py_modules/twop/game_screen.py` | Availability rules for `read_game_screen` |
+| `py_modules/twop/media.py` | Local game screen and audio capture |
+| `py_modules/twop/gallery.py` | On-demand Steam screenshots browsing and validation |
+| `py_modules/twop/voice.py` | Local whisper.cpp and optional cloud voice entry points |
+
+Local modules handle files, capture, browsing, and audio on the device. Only provider transport and explicit cloud voice requests send data to a remote endpoint.
+
+### RPC examples
+
+Each RPC request is one JSON line, and each reply is one JSON line containing `state` or `error`. Calling `send` returns asynchronously. Poll `state` to read `partial`, `pending`, and `busy`. Any approval request `id` must match the current `pending` entry. CLI clients must supply game context themselves.
+
+Each snippet below is an independent request. Replace `MODEL` with a model name supported by your server.
+
+Configure a local compatible provider.
+
+```json
 {"op":"settings","provider":"Compatible","base":"http://127.0.0.1:11434/v1","model":"MODEL","mode":"chat"}
-{"op":"send","game":{"id":"620","name":"Portal 2"},"text":"游戏名是什么？"}
+```
+
+Send a prompt with game context.
+
+```json
+{"op":"send","game":{"id":"620","name":"Portal 2"},"text":"What is the name of this game?"}
+```
+
+Read current state.
+
+```json
 {"op":"state"}
+```
+
+Abort the active task.
+
+```json
 {"op":"abort"}
-~~~
+```
 
-ChatGPT 登录由 chatgpt_login 发起，省略 account 会创建新注册。系统浏览器只需打开 state.chatgpt.link 指向的临时本机地址。不要把链接写入日志。轮询 state.chatgpt.action 直到为空，读取 accounts 中的账号和可用模型，通过 settings 提交 provider=ChatGPT、account 和 model。chatgpt_cancel 取消等待，chatgpt_models 刷新模型，chatgpt_logout 退出指定账号。不同插件或 CLI 实例请使用各自的设置目录。
+### Auth, folders, and voice
 
-目录选择器用 `folders` 请求浏览家目录下的文件夹。`path` 传相对路径，空字符串代表家目录，`page` 从 0 开始。返回的 `folders` 只含当前路径、子目录名、页码、总页数和可选状态。浏览操作不改变工作区，不触发模型请求。确认后通过 `settings` 提交 `workspace`，后端重新检查路径。
+Start ChatGPT sign-in with `chatgpt_login`. Omitting `account` creates a new registration. Open the temporary local address in `state.chatgpt.link` in the system browser, and avoid writing that link to logs. Poll `state.chatgpt.action` until it is empty, read available accounts and models from `accounts`, and submit `provider=ChatGPT`, `account`, and `model` via `settings`. Call `chatgpt_cancel` to stop waiting, `chatgpt_models` to refresh the model list, and `chatgpt_logout` to sign out a specific account. Separate plugin or CLI instances should use separate settings directories.
 
-语音入口由 voice.py 管理。读取 state.voice 检查 ready、installed、downloading 和 received。voice_download 使用 model=base 或 small，完成后自动启用。voice_cancel 取消下载，voice_delete 删除托管模型。voice_set 可更改 model、language（zh、en、auto）与 device（cpu、vulkan）。设置 model=cloud 需要独立的 OpenAI API Key。record 在启动时固定转写路径，传入 game 供本机识别提示使用。discard 丢弃，transcribe 返回 draft，二者都不会向对话发送消息。
+The folder picker calls `folders` to browse directories under the home folder. Pass a relative path in `path` (an empty string represents the home folder) and a zero-based `page`. The returned `folders` object contains only the current path, subdirectory names, page number, total pages, and selection eligibility. Browsing leaves the workspace unchanged and triggers no model request. After confirmation, submit `workspace` through `settings` so the backend re-validates the path.
 
-这些接口由 2P 自行定义。没有实现 Pi RPC 的线协议兼容。开发工具不作为插件依赖安装。
+Voice operations are managed by `voice.py`. Read `state.voice` for `ready`, `installed`, `downloading`, and `received`. Calling `voice_download` with `model=base` or `small` downloads a local model and enables it after completion. Call `voice_cancel` to abort a download and `voice_delete` to remove a managed model. Call `voice_set` to update `model`, `language` (`zh`, `en`, or `auto`), and `device` (`cpu` or `vulkan`). New installs in 0.1.2 default `language` to `en` while keeping existing language choices intact. Setting `model=cloud` requires a separate OpenAI API key. Calling `record` locks in the transcription path at start time and accepts `game` for local recognition hints. Calling `discard` drops the recording, and `transcribe` returns `draft`. Neither action sends a chat message.
 
-## DeckyHub 发布前
+2P defines these interfaces for its own use and does not implement wire-protocol compatibility with Pi RPC. Developer tools are not installed as plugin dependencies, and the optional dev CLI is not shipped in the runtime archive (`2P-0.1.2.zip`).
 
-- 在自己的 Steam Deck 上走完 [真机清单](DECK.md)。补齐新装、升级、回滚、卸载、睡眠唤醒、模型失败和手柄焦点记录。
-- 确定公开仓库地址和项目许可，确认素材、依赖说明、隐私与命令风险提示。再核对仓库名和 ZIP 内的 package.json.repository。
-- 复核 [DeckyHub 作者指南](https://deckyhub.com/authors.html) 与插件名唯一性。版本标签应匹配 package.json。发布包由同一份源码构建，一个 release 仅放一个安装 ZIP，检查 GitHub 的 SHA-256 摘要。测试包不直接登记为稳定版。
-- 确认公开发布后向 registry 提交插件名 2P、仓库和分类。可用 assets/idle.png 作为 128×128 图标，注明为本项目生成的原创素材。没有自动发布工作流。
+## Release status
+
+GitHub release tags exist for v0.1.1 and v0.1.2. The current runtime archive is `2P-0.1.2.zip` with checksum file `2P-0.1.2.zip.sha256.txt`. 2P has not been submitted to DeckyHub.
+
+If a public DeckyHub submission is pursued later, the following steps remain open.
+
+- Complete the [hardware checklist](DECK.md) on a Steam Deck for v0.1.2, covering fresh install, upgrade, rollback, uninstall, sleep and wake, model errors, and controller focus.
+- Confirm the public repository URL and project license, plus asset notices, dependency notices, privacy disclosures, and command-risk warnings. Verify that the repository name matches `package.json.repository` inside the release ZIP.
+- Review the [DeckyHub author guide](https://deckyhub.com/authors.html) and plugin name uniqueness. Version tags must match `package.json`. Build each release archive from the same source tree, include one install ZIP per release, and verify the GitHub SHA-256 digest. Test builds should stay off the stable listing.
+- After a public release is confirmed, submit the plugin name `2P`, repository URL, and category to the registry. `assets/idle.png` can serve as the 128×128 icon, noted as original artwork generated for this project. No automated publishing workflow exists.

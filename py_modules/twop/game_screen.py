@@ -4,10 +4,11 @@ from pathlib import Path
 
 NAME = "read_game_screen"
 SCHEMA = dict(name=NAME, description=(
-    "Get a fresh frame of the active Steam game for this question. Use before giving live gameplay "
-    "advice, including follow-ups and after a game switch. Previous frames are unavailable. "
-    "Skip if the player declines, the context is sensitive, or the answer is independent of the screen. "
-    "Call at most once with {}. The host checks foreground game identity."),
+    "Capture a fresh frame of the active Steam game for this question. Use it before giving live "
+    "gameplay advice, including follow-ups and after a game switch. Previous frames are "
+    "unavailable. Skip if the player declines, the context is sensitive, or the answer does not "
+    "depend on the screen. Call it at most once with {}. The host checks which game is in the "
+    "foreground."),
     parameters=dict(type="object", properties={}, required=[], additionalProperties=False))
 SKILL = (Path(__file__).with_name("skills") / "game-screen" / "SKILL.md").read_text(encoding="utf-8")
 

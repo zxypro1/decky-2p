@@ -4,12 +4,12 @@ import type { Mode, State } from "./api";
 import { Button, Row } from "./controls";
 
 const actions = [
-  ["select", "新对话", "M12 4v16M4 12h16"],
-  ["tree", "历史", "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"],
-  ["screenshots", "本地截图", "M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1"],
-  ["voice", "语音设置", "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0M12 17v4M9 21h6"],
-  ["settings", "设置", "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
-  ["menu", "更多", "M4 12h1m6.5 0h1m6.5 0h1"],
+  ["select", "New chat", "M12 4v16M4 12h16"],
+  ["tree", "History", "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"],
+  ["screenshots", "Screenshots", "M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1"],
+  ["voice", "Voice settings", "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0M12 17v4M9 21h6"],
+  ["settings", "Settings", "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
+  ["menu", "More", "M4 12h1m6.5 0h1m6.5 0h1"],
 ] as const;
 
 export function Rail({ state, disabled, section, switchTo, pick, gameTitle, hasGame }: {
@@ -23,8 +23,8 @@ export function Rail({ state, disabled, section, switchTo, pick, gameTitle, hasG
       <div><b>PLAYER TWO</b><div className="sub">Steam Deck</div></div>
     </div>
     <div className="modes"><Row>
-      <Button tone={state.mode === "chat" ? "active" : ""} disabled={disabled} click={() => switchTo("chat")}>L1 对话</Button>
-      <Button tone={state.mode === "dev" ? "active" : ""} disabled={disabled} click={() => switchTo("dev")}>开发 R1</Button>
+      <Button tone={state.mode === "chat" ? "active" : ""} disabled={disabled} click={() => switchTo("chat")}>L1 Chat</Button>
+      <Button tone={state.mode === "dev" ? "active" : ""} disabled={disabled} click={() => switchTo("dev")}>Code R1</Button>
     </Row></div>
     {actions.map(([key, label, path]) => <Button key={key}
       disabled={disabled} click={() => pick(key)}
@@ -35,8 +35,8 @@ export function Rail({ state, disabled, section, switchTo, pick, gameTitle, hasG
     </Button>)}
     <div className="railFoot">
       {state.mode === "dev" && hasGame && <div className="sub">{gameTitle}</div>}
-      <small>{plan ? "ChatGPT 订阅" : state.provider}</small>
-      <div title={model}>{model || "尚未设置模型"}</div>
+      <small>{plan ? "ChatGPT plan" : state.provider}</small>
+      <div title={model}>{model || "No model set"}</div>
     </div>
   </Focusable>;
 }

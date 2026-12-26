@@ -30,7 +30,7 @@ def session_env():
 
 def picture(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > CAP:
-        raise ValueError("仅支持 3 MiB 以内的游戏截图")
+        raise ValueError("Only game screenshots up to 3 MiB are supported")
     with path.open("rb") as f:
         data = f.read(CAP + 1)
     return image_url(data)
@@ -41,13 +41,13 @@ def image_format(data):
         return "png"
     if data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"):
         return "jpeg"
-    raise ValueError("截图未就绪")
+    raise ValueError("Screenshot not ready")
 
 
 def image_url(data):
     mime = image_format(data)
     if len(data) > CAP:
-        raise ValueError("图片过大")
+        raise ValueError("Image is too large")
     return f"data:image/{mime};base64," + base64.b64encode(data).decode("ascii")
 
 
@@ -62,17 +62,17 @@ def check_game_focus(appid):
             ["xprop", "-root", "-notype", focus], env=env,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1, check=True)
     except (OSError, subprocess.SubprocessError):
-        raise ValueError("无法确认游戏画面。请用 Steam + R1，再选「本地截图」") from None
+        raise ValueError("Could not detect the game screen. Press Steam + R1, then open Screenshots.") from None
     prop, _, value = result.stdout.strip().partition(b" = ")
     if prop != focus.encode("ascii") or not value.isdigit():
-        raise ValueError("无法确认游戏画面。请用 Steam + R1，再选「本地截图」")
+        raise ValueError("Could not detect the game screen. Press Steam + R1, then open Screenshots.")
     if value.decode("ascii") != appid:
-        raise ValueError("画面已切换，请返回游戏后再问")
+        raise ValueError("Screen changed. Return to the game and ask again.")
 
 
 async def capture(appid):
     if not shutil.which("gamescopectl"):
-        raise ValueError("系统没有 gamescopectl。请用 Steam + R1，再选择「本地截图」")
+        raise ValueError("gamescopectl is missing. Press Steam + R1, then open Screenshots.")
     await asyncio.to_thread(check_game_focus, appid)
     frame = await _capture_frame()
     await asyncio.to_thread(check_game_focus, appid)
@@ -100,7 +100,7 @@ async def _capture_frame():
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
-    raise ValueError("本次截图失败，请用 Steam + R1，再选「本地截图」")
+    raise ValueError("Screenshot failed. Press Steam + R1, then open Screenshots.")
 
 
 def wave_bytes(pcm):
@@ -120,10 +120,10 @@ def hint(game, project, language):
     return ("" if zh else " ").join(words).strip()
 
 
-async def local_voice(binary, model, pcm, language="zh", device="cpu", prompt=""):
+async def local_voice(binary, model, pcm, language="en", device="cpu", prompt=""):
     samples = memoryview(pcm).cast("h")
     if not samples or max(samples) - min(samples) < 96:
-        raise ValueError("录音过于安静，请检查麦克风")
+        raise ValueError("Recording is too quiet. Check your microphone.")
     # One encoder step spans 20 ms at 16 kHz PCM16. Leave 3 s of tail room for short clips.
     context = min(1500, max(384, ((len(pcm) + 639) // 640 + 150 + 127) // 128 * 128))
     args = ["nice", "-n", "10", binary, "-m", str(model), "-l", language, "-t", "2",
@@ -141,14 +141,14 @@ async def local_voice(binary, model, pcm, language="zh", device="cpu", prompt=""
         try:
             output, _ = await asyncio.wait_for(proc.communicate(), 90)
         except asyncio.TimeoutError:
-            raise ValueError("本地转写超时，请改用 Base 或缩短录音") from None
+            raise ValueError("Local transcription timed out. Try Base or a shorter recording.") from None
         finally:
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
         if proc.returncode or not output.strip():
-            raise ValueError("本地转写失败，请改用 CPU 或检查本机模型" if device == "vulkan"
-                             else "未识别到文字，请重试或检查本机模型")
+            raise ValueError("Local transcription failed. Try CPU or check your local model." if device == "vulkan"
+                             else "No speech recognized. Try again or check your local model.")
         return output.decode(errors="replace").strip()[:4000]
 
 
@@ -165,7 +165,7 @@ def transcribe(key, pcm):
         with http_opener().open(req, timeout=30) as response:
             return json.load(response)["text"].strip()[:4000]
     except Exception:
-        raise ValueError("语音转写失败，请检查 OpenAI API Key 和网络") from None
+        raise ValueError("Transcription failed. Check your OpenAI API key and network.") from None
 
 
 class Recorder:
@@ -183,19 +183,19 @@ class Recorder:
 
     async def start(self):
         if self.task:
-            raise ValueError("已有录音")
+            raise ValueError("Already recording.")
         if shutil.which("parec"):
             args = ["parec", "--raw", "--channels=1", "--rate=16000", "--format=s16le"]
         elif shutil.which("pw-record"):
             args = ["pw-record", "--raw", "--channels=1", "--rate=16000", "--format=s16", "-"]
         else:
-            raise ValueError("需要 PipeWire 的 pw-record 或 parec")
+            raise ValueError("Requires pw-record or parec from PipeWire")
         self.proc = await asyncio.create_subprocess_exec(
             *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=session_env())
         self.task = asyncio.create_task(self._read(self.proc))
         if self.closed:
             await self.finish()
-            raise ValueError("录音已关闭")
+            raise ValueError("Recording is turned off")
 
     async def _read(self, proc):
         try:
@@ -209,7 +209,7 @@ class Recorder:
                 proc.kill()
             await proc.wait()
 
-    async def finish(self, key=None, language="zh", device="cpu", prompt=""):
+    async def finish(self, key=None, language="en", device="cpu", prompt=""):
         if not self.task:
             return ""
         task, proc = self.task, self.proc
@@ -220,7 +220,7 @@ class Recorder:
         if key is None or self.closed:
             return ""
         if len(data) < 6400:
-            raise ValueError("没有录到声音，请检查麦克风")
+            raise ValueError("No audio recorded. Check your microphone.")
         data = data[:len(data) // 2 * 2]
         if isinstance(key, tuple):
             self.transcribing = asyncio.create_task(local_voice(*key, data, language, device, prompt))

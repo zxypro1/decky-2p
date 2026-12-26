@@ -5,6 +5,6 @@
   "api_version": 1,
   "publish": {
     "tags": ["gaming", "utilities", "development"],
-    "description": "Player Two • Ask about a game or work on a local project from Quick Access."
+    "description": "Player Two lets you ask AI about a game or work on a local project in Decky Quick Access."
   }
 }

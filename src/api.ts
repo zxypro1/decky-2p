@@ -99,7 +99,7 @@ export function currentGame(): Game | undefined {
 
 export const art = (phase: Phase) => "http://127.0.0.1:1337/plugins/2P/assets/" + phase + ".png";
 export const phases: Record<Phase, string> = {
-  idle: "在线", working: "执行中", thinking: "思考中", waiting: "等待确认", done: "已完成", error: "出错了"
+  idle: "Online", working: "Running", thinking: "Thinking", waiting: "Needs approval", done: "Done", error: "Error"
 };
 
 // Only hand Steam a short-lived local redirect. OAuth credentials stay in Python.

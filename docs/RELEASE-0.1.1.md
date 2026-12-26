@@ -1,52 +1,41 @@
-# 2P v0.1.1 · Steam Deck 上的游戏助手与开发工具
+# 2P v0.1.1 · In-game helper and dev tool for Steam Deck
 
-在游戏里按「…」打开 Decky，就能向 2P 请教眼前的关卡，或切到开发模式继续写代码。Agent 和工具直接运行在 Steam Deck 上，推理由你选择的模型服务完成。支持 ChatGPT 订阅登录，也可以配置 API 或本机兼容服务。
+Press `…` in-game, open Decky, and ask 2P about the scene or switch to Code mode. The agent and local tools run on Steam Deck. Model inference uses your service (ChatGPT, API key, or local compatible endpoint). These English notes document the unchanged Chinese build.
 
-**[下载安装包 · 2P-0.1.1.zip](https://github.com/zxypro1/decky-2p/releases/download/v0.1.1/2P-0.1.1.zip)**（9.66 MiB） · [下载 SHA-256 校验文件](https://github.com/zxypro1/decky-2p/releases/download/v0.1.1/2P-0.1.1.zip.sha256.txt)
+**[Download 2P-0.1.1.zip](https://github.com/zxypro1/decky-2p/releases/download/v0.1.1/2P-0.1.1.zip)** (9.66 MiB) · [SHA-256 checksum](https://github.com/zxypro1/decky-2p/releases/download/v0.1.1/2P-0.1.1.zip.sha256.txt)
 
-## 这版有什么变化
+## Highlights
 
-- **跟着游戏画面提问**。问完「这关怎么走？」，换个位置继续问「现在呢？」。模型会结合前文和当前游戏决定是否重新取帧。也能从本地 Steam 相册跨游戏选择最多 4 张图。
-- **侧栏和全屏共用草稿**。展开侧栏或切到双栏全屏后，文字、语音和发送仍然可用。回复支持 Markdown，长对话只在消息区滚动。
-- **用手柄选项目和发送消息**。通过文件浏览器选择项目，按 ☰ 发送。修正了按钮组和全屏分栏的导航方向。ChatGPT 登录回调页会提示何时可以回到 2P。
-- **在本机语音输入**。安装包内置 whisper.cpp，首次使用时可下载多语言模型。确认转写后文字进入草稿，由你决定何时发送。
+- **Screen.** The model decides from context whether to capture and may skip it. Attach up to four saved Steam images via `更多 → 本地截图`.
+- **Drafts.** Sidebar (`R3`) and fullscreen split view (`全屏`) share typing, voice, and sending. Replies render Markdown (`L2`/`R2` scroll).
+- **Controls.** `L1` opens chat. `R1` switches to Code mode to pick a project folder. The physical Menu button `☰` sends, and `B` returns. Button-group and split-view direction errors are fixed.
+- **Voice.** If unconfigured, `Y` opens voice settings. Select `下载并启用` under Base Q5, then press `B`. Press `Y` to record, `Y` again to transcribe into a draft, or `B` to discard.
 
-> **游戏画面默认允许自动读取。** 当模型调用读屏工具时，2P 会将一帧当前游戏画面发给所选模型服务。可在「更多 → 设置 → 游戏画面」选择「关闭」并保存。选择本地截图后，该轮不会再自动取帧。
+> Auto capture defaults on, sending one frame per tool call. Screenshots skip auto reading that turn. Turn it off (`关闭`) under Game screen (`更多 → 设置 → 游戏画面`) and save.
 
-## 安装或升级
+## Install or upgrade
 
-1. 准备已安装 Decky Loader 的 Steam Deck。下载上方安装包和校验文件到 `Downloads`。请跳过 GitHub 自动生成的 `Source code` 压缩包。升级前先处理草稿，等当前任务结束。
-2. 在桌面模式打开 Konsole，执行以下命令。校验通过后保留 ZIP 原样。
+1. Save both files to `Downloads`. Skip GitHub's `Source code` ZIP. Finish active tasks and drafts first.
+2. Verify in Desktop Mode Konsole without extracting.
 
    ```bash
    cd ~/Downloads
    sha256sum -c 2P-0.1.1.zip.sha256.txt
    ```
 
-3. 回到游戏模式，开启 Decky 开发者模式，在开发者页从本地 ZIP 安装或重新安装 2P。若只有 URL 入口，请参照[本机安装步骤](https://github.com/zxypro1/decky-2p/blob/v0.1.1/docs/DECK.md#安装)。
-4. 打开「… → Decky → 2P → 更多 → 设置」。首次使用时选择模型服务。使用 ChatGPT 时在浏览器完成授权，看到「2P 已收到登录回调」后回到 2P，选择模型并保存。升级后先检查已有登录状态。
+3. Enable Decky developer mode in Game Mode, then install or reinstall the ZIP ([install steps](https://github.com/zxypro1/decky-2p/blob/v0.1.1/docs/DECK.md#安装)).
+4. Open `… → Decky → 2P`, then Settings (`更多 → 设置`). Pick a service or check sign-in. For ChatGPT, approve in browser, wait for `2P 已收到登录回调`, pick a model, and save. More (`更多`) holds history, branches, export, and usage (`管理用量`).
 
-## 常用操作
+## Privacy and limits
 
-| 想做什么 | 在 Deck 上怎么做 |
-| --- | --- |
-| 对话与发送 | L1 回到对话，输入后按 ☰ 发送。长回复可用 L2 / R2 翻阅。支持 Markdown |
-| 放大对话 | 按 R3 展开侧栏，或选「全屏」进入双栏。三种布局均可输入、语音和发送。B 逐层返回 |
-| 询问眼前的场景 | 在游戏中直接提问。需要画面时由模型调用工具。「已读取当前游戏画面」表示本轮成功取帧 |
-| 指定图片 | 从「更多 → 本地截图」或全屏左栏选择最多 4 张 Steam 截图，加入草稿后按 ☰ 发送 |
-| 语音输入 | 首次按 Y 可下载本机 Whisper 模型。就绪后按 Y 录音，再按 Y 转成草稿，B 丢弃。草稿不会自动发送 |
-| 开发项目 | 按 R1，通过文件浏览器选择项目。核对差异或完整命令后选择拒绝或允许一次 |
-| 历史与用量 | 从「更多」打开历史、切换分支或导出。ChatGPT 的「管理用量」也在「更多」里 |
+- Auto capture needs tool calling and image support.
+- Local Whisper stays on device. Cloud transcription needs a separate OpenAI API key.
+- Chats and attachments go to your service. Shared Decks may expose others' screenshots.
+- Approved Bash commands run unsandboxed with external file and network access. Inspect diffs or commands in trusted projects before allowing once. Settings and history stay unencrypted.
+- One Steam UI freeze occurred exiting a game via the Steam menu on 0.1.0. Its cause is unconfirmed. The D-pad fix is unproven for that separate issue.
 
-## 隐私与已知限制
+## Verification
 
-- 自动读取画面需要支持工具调用和图片输入的模型。模型有时会漏读，遇到这种情况可以指定一张本地截图。
-- 本机 Whisper 模型按需下载。使用本机模式时录音留在设备上，选择云端转写则需要独立的 OpenAI API Key。对话和附件会发送给所选模型服务。共用设备时，本地相册可能显示其他 Steam 用户的截图。
-- **开发命令没有独立沙箱**。经批准的 Bash 命令可访问项目外的文件和网络。请只选可信项目，逐条检查后再批准。设置和历史保存在本机，未经加密。
-- 如果从 Steam 游戏内菜单退出时遇到界面卡顿，可尝试从游戏自身的菜单退出，或先回到 Steam 主页再退出。此次手柄导航修复已消除复测中的方向参数报错，尚未证实能消除该卡顿。
+Verified on Steam Deck OLED, SteamOS 3.9.10, Decky Loader 4.0.0. 74 backend and 17 frontend tests passed. [Device log](https://github.com/zxypro1/decky-2p/blob/v0.1.1/docs/DECK.md#本轮实测) · [v0.1.1 README](https://github.com/zxypro1/decky-2p/blob/v0.1.1/README.md#本机模型和隐私)
 
-## 验证与校验
-
-已在 Steam Deck OLED、SteamOS 3.9.10、Decky Loader 4.0.0 上验证安装与升级。74 项后端测试和 17 项前端测试通过。[真机验证记录](https://github.com/zxypro1/decky-2p/blob/v0.1.1/docs/DECK.md#本轮实测) · [隐私与本机数据说明](https://github.com/zxypro1/decky-2p/blob/v0.1.1/README.md#本机模型和隐私)
-
-安装包 SHA-256 为 `e11603fc1d96a7148183bd4b793955804f64282043edf06f177c3919f5138079`。
+SHA-256 `e11603fc1d96a7148183bd4b793955804f64282043edf06f177c3919f5138079`

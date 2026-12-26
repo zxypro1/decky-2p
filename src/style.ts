@@ -13,7 +13,7 @@ export const style = `
 .twoP .top b{font:bold 14px/1.5 monospace;letter-spacing:.6px}
 .twoP .top em{margin-left:6px;font:normal 12px/1.4 sans-serif;color:var(--ember)}
 .twoP .topActions{flex:none}
-.twoP .topActions .row{margin:0}
+.twoP .topActions .row{margin:0;gap:4px}
 .twoP [data-expanded] .top img,.twoP [data-expanded] .top .tag{display:none}
 .twoP .sub,.twoP small{font-size:12px;color:var(--sub);line-height:1.5}
 .twoP .tag{color:var(--blue);font-size:12px;line-height:18px}
@@ -68,7 +68,8 @@ export const style = `
 .twoP .btn.subtle{background:#1a2835!important;color:var(--blue)!important}
 .twoP .btn.login{background:#f5f7fa!important;color:#10151c!important;min-height:39px!important;border-radius:8px!important}
 .twoP .pick{flex:4 1 auto;min-width:0;max-width:68%;text-align:center}
-.twoP .btn.quiet{flex:none!important;width:44px!important;padding:6px 0!important;color:#dae7f0!important;font-size:13px!important}
+.twoP .btn.quiet{flex:none!important;width:auto!important;padding:6px 5px!important;color:#dae7f0!important;
+ font-size:12px!important;white-space:nowrap!important}
 .twoP .modes{margin-bottom:7px}
 .twoP .modes .row{margin:0;gap:0}
 .twoP .modes .btn{padding:5px 3px!important;background:transparent!important;color:#b6c7d5!important;

@@ -48,7 +48,7 @@ function render(tokens: Token[], depth = 0): ReactNode {
       </table>;
       case "link": return <span key={i} className="mdLink">{children(t.tokens)}
         {!t.autolink && t.href && t.href !== t.text && <small> ({t.href})</small>}</span>;
-      case "image": return <span key={i}>[图片{t.text && " · " + t.text}]</span>;
+      case "image": return <span key={i}>[Image{t.text && " · " + t.text}]</span>;
       default: return item.raw;
     }
   });

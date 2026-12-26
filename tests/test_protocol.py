@@ -63,7 +63,7 @@ class Protocol(unittest.TestCase):
     def test_truncated_tool_is_never_dispatched(self):
         for event in ({"type": "message_delta", "delta": {"stop_reason":"max_tokens"}},
                       {"choices":[{"finish_reason":"length", "delta":{"content":"partial"}}]}):
-            with self.assertRaisesRegex(ValueError, "截断"):
+            with self.assertRaisesRegex(ValueError, "Reply was cut off"):
                 providers.parse(sse([event]), print, Event())
 
     def test_claude_sse(self):

@@ -79,7 +79,7 @@ class Project(unittest.IsolatedAsyncioTestCase):
                     await media.capture(GAME["id"])
             frame.assert_not_awaited()
             query.side_effect = [game, steam]
-            with self.assertRaisesRegex(ValueError, "返回游戏"):
+            with self.assertRaisesRegex(ValueError, "Return to the game"):
                 await media.capture(GAME["id"])
             query.side_effect = [game, game]
             self.assertEqual(await media.capture(GAME["id"]), "frame")
@@ -93,13 +93,13 @@ class Project(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(media.subprocess, "run", side_effect=xprop):
             media.check_game_focus("620")
-            with self.assertRaisesRegex(ValueError, "返回游戏"):
+            with self.assertRaisesRegex(ValueError, "Return to the game"):
                 media.check_game_focus("769")
 
     async def test_removed_shortcuts_cannot_capture_or_read_the_gallery(self):
         with patch("twop.media.capture") as capture, patch.object(self.s.gallery, "select") as select:
             for op in ("capture", "recent"):
-                self.assertEqual(await self.s.request(dict(op=op, game=GAME)), {"error":"未知操作"})
+                self.assertEqual(await self.s.request(dict(op=op, game=GAME)), {"error":"Unknown action"})
             capture.assert_not_awaited()
             select.assert_not_called()
             self.assertIsNone(self.s.attachment)
@@ -204,7 +204,7 @@ class Project(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.a.phase, "done", self.a.error)
         self.assertIsNone(self.a.complete.call_args.args[4])
         self.assertNotIn("internal detail", str(self.a.snapshot()))
-        self.assertIn("未能读取", self.a.snapshot()["messages"][-2]["text"])
+        self.assertIn("Could not read the game screen", self.a.snapshot()["messages"][-2]["text"])
         self.assertEqual(self.a.snapshot()["messages"][-1]["text"], "请说一下关卡名")
 
     async def test_switches_and_followups_only_read_after_the_model_requests_a_frame(self):
@@ -218,7 +218,7 @@ class Project(unittest.IsolatedAsyncioTestCase):
                 self.a.start(text, game)
                 await self.a.task
                 self.assertEqual(self.a.phase, "done", self.a.error)
-                self.assertEqual(self.a.snapshot()["messages"][-2]["text"], "已读取当前游戏画面")
+                self.assertEqual(self.a.snapshot()["messages"][-2]["text"], "Game screen captured")
             self.assertEqual([c.args[0] for c in capture.await_args_list], ["620","620","42","42"])
         calls = self.a.complete.await_args_list
         decisions, answers = calls[::2], calls[1::2]
@@ -251,7 +251,7 @@ class Project(unittest.IsolatedAsyncioTestCase):
         previous = next(m for m in calls[-1].args[2] if m.get("screen"))
         self.assertIn("expired", previous["content"])
         self.assertEqual(previous["call_id"], "id1")
-        self.assertEqual(self.a.journal.history()[2]["content"], "已读取当前游戏画面")
+        self.assertEqual(self.a.journal.history()[2]["content"], "Game screen captured")
 
     async def test_title_query_and_game_transitions_supply_context_for_each_decision(self):
         self.a.complete = AsyncMock(side_effect=[
@@ -325,7 +325,7 @@ class Project(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.a.complete.call_args.args[4])
         self.assertFalse(self.a.complete.call_args.args[3])
         self.assertIn("capture failed", self.a.complete.call_args.args[1])
-        self.assertIn("未能读取", self.a.snapshot()["messages"][-2]["text"])
+        self.assertIn("Could not read the game screen", self.a.snapshot()["messages"][-2]["text"])
         self.assertNotIn("internal", str(self.a.snapshot()))
 
     async def test_parallel_turn_refused_and_resume(self):
@@ -368,8 +368,8 @@ class Project(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_actions_never_start_a_task(self):
         self.a.complete = AsyncMock()
-        self.assertEqual(await self.s.request({"op": "check"}), {"error": "未知操作"})
-        with self.assertRaisesRegex(ValueError, "未知操作"):
+        self.assertEqual(await self.s.request({"op": "check"}), {"error": "Unknown action"})
+        with self.assertRaisesRegex(ValueError, "Unknown action"):
             self.a.start("message", action="unknown")
         self.assertFalse(self.a.busy)
         self.assertIsNone(self.a.pending)

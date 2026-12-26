@@ -12,7 +12,7 @@ class Plugin:
 
     async def request(self, req):
         if not hasattr(self, "service"):
-            return {"error": "2P 正在启动，请稍后重试"}
+            return {"error": "2P is starting. Try again shortly."}
         return await self.service.request(req)
 
     async def _unload(self):

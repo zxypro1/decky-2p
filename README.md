@@ -2,133 +2,153 @@
   <img src="assets/idle.png" width="88" alt="2P"/>
 </p>
 
-# 2P · Player Two
+# 2P (Player Two)
 
-在游戏中按下 Steam Deck 的「…」，打开 Decky 侧栏。2P 能陪你聊一会儿，也能在 Deck 上的项目里改代码、跑测试。收起侧栏可以继续玩，后台遇到需要确认的操作会停下来等你。
+[English user guide](docs/wiki/Home.md) · [简体中文使用手册](docs/wiki/Home-zh-CN.md)
 
-**[下载 2P v0.1.1](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.1)** · [安装与操作指南](docs/RELEASE-0.1.1.md) · [Steam Deck OLED 真机验证](docs/DECK.md#本轮实测)
+Open Decky via `…` on Steam Deck to ask 2P for help with a game, or choose `Code` to work with project files on your Deck. Tasks can keep running when the sidebar is hidden and pause for permission when required.
 
-| 对话 | 开发 |
+In v0.1.2, the UI is in English and model replies follow your language, while new local voice settings default to English and honor existing preferences including Chinese and Auto.
+
+**[2P v0.1.2 release](https://github.com/zxypro1/decky-2p/releases/tag/v0.1.2)** · **[Download 2P-0.1.2.zip](https://github.com/zxypro1/decky-2p/releases/download/v0.1.2/2P-0.1.2.zip)** · [SHA-256 checksum](https://github.com/zxypro1/decky-2p/releases/download/v0.1.2/2P-0.1.2.zip.sha256.txt) · [Release notes](docs/RELEASE-0.1.2.md) · [Steam Deck OLED verification](docs/DECK.md#verification)
+
+| `Chat` | `Code` |
 | --- | --- |
-| 聊任何话题，不能调用项目工具 | 选择项目后可读取文件、搜索、编辑和运行命令 |
-| 默认带上当前游戏名和 AppID | 同样默认带上当前游戏名和 AppID |
-| 问游戏时按需读取一帧画面 | 游戏问题同样可用，项目命令和文件引用不触发 |
+| Talk about any topic without project tools | After choosing a project, read files, search, edit, and run commands |
+| Includes the current game name and AppID by default | Includes the current game name and AppID by default |
+| Reads one live game frame on demand for game questions | Reads one live game frame for game questions (project commands and file references do not trigger it) |
 
-在游戏里直接问「这关怎么过？」或「右上角这个图标是什么意思？」。走到新位置，再问「现在呢？」。模型会结合提问、前文和当前游戏判断是否需要看到现场。内置的 `game-screen` 技能会提醒模型在给出依赖当前场景的建议前调用 `read_game_screen`，即使上一轮刚刚读过画面。读取成功时对话里会显示「已读取当前游戏画面」。需要支持工具调用和图片输入的模型。
+Ask questions in game like "How do I get past this level?" or "What does the icon in the top-right corner mean?" Move to a new area and ask "What about now?" The model weighs your question, prior messages, and the active game to decide if it needs to see the screen. The built-in `game-screen` skill reminds the model to call `read_game_screen` before giving advice that depends on the current scene, even when it read a frame on the previous turn. When a read succeeds, the conversation shows `Game screen captured`. This requires a model that supports tool calling and image input.
 
-**自动读取默认开启**。模型调用工具后，2P 会按需将一帧游戏画面发给当前模型，无需手动截图或逐张确认。模型可能漏掉一次读取，也可能误解文字里的限制。需要确保不读取画面时，进入「更多 → 设置 → 游戏画面」选「关闭」并保存。需要指定图片时使用「本地截图」，已选图的问题不会额外读取实时画面。
+**Automatic reading is on by default.** When the model calls the tool, 2P sends one frame from the running game to your active model with no manual screenshot or per-image prompt. A model can occasionally skip a read or misread text restrictions. To prevent live frame reads, open `More > Settings > Game screen`, choose `Off`, and press `Save`. Use `Screenshots` when you want to pick specific images. Messages with attached screenshots do not also read a live frame.
 
-2P 默认在 Quick Access 侧栏打开。选「全屏」能放大工作区，按 B 回到侧栏。输入时可能弹出 Steam 系统键盘。
+2P opens in the Quick Access sidebar by default. Select `Full screen` to enlarge the workspace and press `B` to return to the sidebar. Typing may open the Steam on-screen keyboard. 2P has no built-in web search.
 
-## 安装与使用
+## Installation
 
-1. 已有 Decky Loader 的情况下，将 [2P-0.1.1.zip](https://github.com/zxypro1/decky-2p/releases/download/v0.1.1/2P-0.1.1.zip) 和[配套校验文件](https://github.com/zxypro1/decky-2p/releases/download/v0.1.1/2P-0.1.1.zip.sha256.txt) 放到 Deck。核对 SHA-256 后保留压缩包，不要安装源码 ZIP。
-2. 开启 Decky 设置里的开发者模式，进入开发者页，从本地 ZIP 安装并确认。版本不同若只提供 URL 安装，可参考 [真机测试](docs/DECK.md) 的回环地址方法。
-3. 打开「… → Decky → 2P → 更多 → 设置」，选择 **ChatGPT** 登录并授权，选模型后保存。已有 OpenAI API Key 可以继续选 **OpenAI**。其他服务按需填写模型 ID 和 API Key。自定义接口可填 OpenAI 兼容的 HTTPS 地址或回环 HTTP 地址，例如 http://127.0.0.1:11434/v1 并填写自己已安装的模型名。
-4. 按 **R1** 进入开发模式，点「选择项目文件夹」。按 A 进入子目录，B 返回上一级，L2 / R2 翻页。进入项目后点「选择此文件夹」即可使用。要切换项目，点当前项目旁的「切换项目」。也可以在「设置 → 开发项目」里选择文件夹或清除选择，再点「保存」。
+### Prerequisites
 
-选择器从家目录开始，只显示可浏览的文件夹。家目录本身不能作为项目，隐藏目录、符号链接和 2P 的设置目录不会列出。浏览目录不会向模型发送任何内容。选定后，开发任务可读取项目文件。**批准 Bash 相当于让当前用户执行整条命令，能访问项目外的文件和网络。**
+- Steam Deck on x86-64 AVX2 SteamOS with glibc 2.38+, `libvulkan.so.1`, and Decky Loader installed.
+- Separate access to a model provider, such as a ChatGPT subscription, an OpenAI API key, Claude, Grok, Gemini, or an OpenAI-compatible HTTPS or loopback HTTP endpoint (for example `http://127.0.0.1:11434/v1`). No model access or free usage is included.
+- System tools used by Deck features. Audio recording uses `parec` or `pw-record`. Live frame capture uses `gamescopectl` and `xprop`. ChatGPT sign-in verifies signatures with `/usr/bin/openssl`. Screenshots larger than 3 MiB are optionally resized in memory with system `ffmpeg`.
 
-更详细的测试、移除与反馈模板见 [docs/DECK.md](docs/DECK.md)。目前与 Pi 的能力对照、初版边界和发布准备见 [docs/SCOPE.md](docs/SCOPE.md)。
+### Quick start
 
-## 不用密钥也能在本机输入语音
+1. Copy [2P-0.1.2.zip](https://github.com/zxypro1/decky-2p/releases/download/v0.1.2/2P-0.1.2.zip) and [2P-0.1.2.zip.sha256.txt](https://github.com/zxypro1/decky-2p/releases/download/v0.1.2/2P-0.1.2.zip.sha256.txt) to your Deck. Verify the SHA-256 checksum and keep the ZIP archive. Do not install the repository source ZIP.
+2. Turn on Developer Mode in Decky settings, open the Developer page, install from the local ZIP file, and confirm. If your Decky version only offers URL installation, use the loopback steps in [docs/DECK.md](docs/DECK.md#installation).
+3. Open `… > Decky > 2P > More > Settings`. Select **ChatGPT** to sign in and authorize, choose a model, and press `Save`. If you already have an OpenAI API key, select **OpenAI** instead. For other providers, fill in a model ID and API key. For a custom endpoint, enter an OpenAI-compatible HTTPS URL or a loopback HTTP URL such as `http://127.0.0.1:11434/v1` and supply the name of a model you have installed.
+4. Press `R1` to enter `Code` mode and select **Choose project folder**. Press `A` to open a subfolder, `B` to go up one level, and `L2` / `R2` to change pages. Inside your project, select **Use this folder**. To change later, select **Switch project** next to the current folder name, or update or clear the selection under `Settings > Code project` and press `Save`.
 
-1. 首次按 **Y** 打开「语音输入」，选择 **Base Q5 → 下载并启用**。也可从「更多 → 语音设置」进入。安装包内置 whisper.cpp，模型按需从 Hugging Face 下载，Base 约 60 MB，Small 约 190 MB。下载时可以取消。通过大小和 SHA-256 校验后才会启用。
-2. 按 **B** 返回输入框。**Y 开始说话，再按 Y 转写，录音时按 B 丢弃**。最长 30 秒，录满后仍需确认。收起侧栏会丢弃未确认的录音。转写内容追加到草稿，截图和原文字保留。检查识别结果，自行决定是否发送。
-3. 默认使用中文和低优先级 CPU 两线程，可选自动识别、英文或 Vulkan 优先。短句按时长缩小识别窗口。当前游戏名和开发模式下的项目目录名用作本机识别提示。转写结束后退出进程，平时不加载模型。
-4. 语音设置里可以切换或删除已下载的模型。下载受限时可按 [离线安装说明](docs/DECK.md#本机语音) 放入已校验的权重。原有的 `~/.local/share/2p/whisper.bin` 会显示为「自备模型」，插件不会删除它。
+The folder picker starts in your home directory and lists browsable folders only. Your home directory itself cannot be selected as a project. Hidden directories, symbolic links, and 2P's settings directory are hidden. Browsing folders sends nothing to the model. After you choose a project, `Code` tasks can read project files. **Approving a Bash command allows the current user to run the entire command, with access to files outside the project and the network.**
 
-本机模式下，音频保留在设备上，临时 WAV 在转写结束时清除。下载或识别失败不会切换到云端。用过旧版云端转写的用户需在语音设置中重新明确选择 OpenAI API。选择后，第二次按 Y 将音频发给 OpenAI 的 gpt-transcribe，单独使用 API Key 计费。ChatGPT 登录与语音设置相互独立。
+See [docs/DECK.md](docs/DECK.md) for testing, removal steps, and feedback templates. Earlier hardware results live in [docs/DECK.md](docs/DECK.md#verification) and apply to the prior release recorded there, rather than v0.1.2. For capability comparisons with Pi, project boundaries, and release scope, see [docs/SCOPE.md](docs/SCOPE.md#capabilities).
 
-## 使用 ChatGPT 订阅
+## Voice input
 
-1. 打开「更多 → 设置 → 模型服务 → ChatGPT」，点「使用 ChatGPT 继续」。全新安装也可以直接点「设置模型和项目」。
-2. 在**同一台 Deck** 打开的浏览器中完成 OpenAI 登录，选择工作区，允许 2P 使用 ChatGPT 方案。游戏模式下可能打开 Steam 内置浏览器。仅登录身份无法调用模型。未自动打开时可重开浏览器，或在本机浏览器打开侧栏临时链接。不要转发该链接或授权回调地址。
-3. 看到「2P 已收到登录回调」后关闭网页，回到 2P 查看授权结果。首次授权会显示用量说明。用左右键从账号可用的模型中选择，点「保存」。打开「更多」可核对当前订阅和模型。模型能否看图及使用工具取决于模型和账号权限。
-4. 从侧栏右上角或全屏左栏选择「更多 → 管理用量」，进入 [ChatGPT 设置](https://chatgpt.com/settings/usage)。请求会使用订阅额度或你已允许使用的点数。超限会停止，不自动转用 API Key。本机语音输入不消耗订阅额度。
-5. 在同一设置页添加或切换账号，每个账号单独保存历史。退出会尝试撤销续期授权并移除本机令牌，保留注册对应关系和历史。如果未确认撤销，请在 ChatGPT 设置中断开连接。
+1. Press `Y` for the first time to open voice setup, or open `More > Voice settings`. Select **Base Q5**, then **Download and enable**. The package bundles `whisper.cpp`, and optional models download on demand from Hugging Face (`Base` is about 60 MB and `Small` is about 190 MB). You can cancel a download in progress. A model activates only after it passes size and SHA-256 checks.
+2. Press `B` to return to the input box. **Press `Y` to start recording, press `Y` again to transcribe, or press `B` while recording to discard.** Recordings stop at 30 seconds and wait for your confirmation. Closing the sidebar discards unconfirmed audio. Transcripts append to your draft while keeping existing text and pending screenshots. Review the text before sending.
+3. New installs default to English on CPU with two low-priority threads. You can switch to Chinese, `Auto` detection, or Vulkan-first acceleration. Short clips shrink the recognition window to fit their duration. The active game name and the current `Code` project folder name serve as local recognition hints. The process exits after transcription finishes, keeping memory free while idle.
+4. Switch or delete downloaded models in `Voice settings`. On restricted networks, follow [docs/DECK.md](docs/DECK.md#offline-installation) and [docs/DECK.md](docs/DECK.md#local-voice) to place verified weights manually. An existing `~/.local/share/2p/whisper.bin` appears as a custom model and is never deleted by 2P.
 
-登录使用 [OpenAI 面向本机和开源应用的 OAuth 流程](https://developers.openai.com/siwc/token-sharing-open-source)。仅发起登录时在 127.0.0.1 的临时端口等待回调，最长 5 分钟。授权完成、取消、超时或插件卸载时关闭。账号可用性以授权页为准。无需 Codex CLI 或中转服务器。
+In local mode, audio stays on your Deck and temporary WAV files are removed when transcription finishes. Failed downloads or recognition errors never switch to the cloud. Anyone who used older cloud transcription must explicitly choose OpenAI API again in `Voice settings`. When selected, the second `Y` press sends audio to OpenAI `gpt-transcribe`, billed separately through your API key. ChatGPT sign-in and voice settings are independent.
 
-## 操作
+## ChatGPT sign-in
 
-侧栏右上角有两种放大方式。「展开」收起模式栏，给消息留出更多空间，仍可输入、附图、录音和发送。「全屏」在左侧显示模式、历史和设置，右侧显示当前对话、开发任务或审批，输入区位于消息下方。两种视图共用草稿和待发截图。录音期间先按 Y 转写或 B 丢弃，再切换窗口。
+1. Open `More > Settings > Model provider > ChatGPT` and select **Continue with ChatGPT**. On a fresh install, you can also select **Set model and project**.
+2. Complete OpenAI sign-in in the browser opened on **the same Deck**, select a workspace, and allow 2P to use your ChatGPT plan. Game Mode may open the Steam built-in browser. Identity sign-in alone cannot call models. If the browser does not open automatically, retry opening it or open the temporary sidebar link in a local browser on the Deck. Do not forward that link or the callback address.
+3. After the page shows **2P received the sign-in callback**, close it and return to 2P to review authorization. First-time authorization shows a usage notice. Use Left/Right to pick an available model for your account and press `Save`. Open `More` to check the active plan and model. Image input and tool support depend on your model and account permissions.
+4. Open `More > Manage usage` from the top-right of the sidebar or the left rail in `Full screen` to open [ChatGPT settings](https://chatgpt.com/settings/usage). Requests use your subscription allowance or enabled credits. When you hit a limit, requests stop without switching to an API key. Local voice input consumes zero subscription quota.
+5. Add or switch accounts on the same settings screen. Each account stores its own history. Signing out tries to revoke the refresh grant and removes the local token while keeping registration mapping and chat history. If revocation cannot be confirmed, disconnect 2P in ChatGPT settings.
 
-聊天页的标题、输入框和发送键保持在屏幕内，长对话只在消息区滚动。正文和输入框默认 16 px。向上翻看时，新输出不会抢走阅读位置，按「回到最新」恢复跟随。附图默认缩成一行，选中缩略图可以放大，按 B 收起。
+Sign-in uses [OpenAI's OAuth flow for local and open-source apps](https://developers.openai.com/siwc/token-sharing-open-source). 2P listens on a temporary `127.0.0.1` port only during active sign-in, for up to 5 minutes. The listener closes when authorization finishes, cancels, times out, or when the plugin unloads. Account availability depends on the authorization page. No Codex CLI or relay server is required.
 
-历史消息和正在生成的回复支持 Markdown 标题、强调、列表、引用、表格和代码块。链接以文字显示，不自动加载外部图片。工具输出、命令和审批差异保留原文。
+## Controls
 
-| 按键或入口 | 功能 |
+The top-right of the sidebar offers two larger views. `Expand` hides the mode bar to give messages more room while keeping input, attachments, recording, and sending available. `Full screen` puts modes, history, and settings on the left and the active conversation, `Code` task, or approval on the right, with the input area below messages. Both views share the same draft and pending screenshots. Finish or discard any recording (`Y` or `B`) before switching views.
+
+The chat header, input box, and `Send` button stay pinned on screen, and long conversations scroll inside the message area only. Body text and input default to 16 px. When you scroll up, new output keeps your reading position. Select **Jump to latest ↓** to follow new output again. Attached images collapse into one row by default. Select a thumbnail to enlarge it and press `B` to close.
+
+History and streaming replies render Markdown headings, emphasis, lists, quotes, tables, and code blocks. Links appear as text and external images never load automatically. Tool output, commands, and approval diffs stay verbatim.
+
+| Button or entry | Action |
 | --- | --- |
-| 方向键 / A / B | 移动、确认、返回。审批时用方向键选拒绝或允许一次 |
-| L1 / R1 | 对话 / 开发 |
-| L2 / R2 | 向上 / 向下滚动消息和审批内容 |
-| R3 / 展开 | 切换侧栏的精简标题和模式栏。输入及快捷键保持可用，再按 R3 或 B 收起 |
-| 全屏 | 打开双栏界面。按 B 先返回上一层，在主对话或审批页按 B 回到侧栏。切换窗口不会批准操作 |
-| 视图键 / 更多 | 打开历史、设置、新对话和本地截图，查看当前模型名 |
-| ☰ 菜单键（右摇杆上方） | 直接发送当前草稿和待发截图，无需移动焦点到「☰ 发送」。录音、回复生成或审批期间不会触发 |
-| 更多 → 本地截图 | 浏览本机 Steam 相册，全屏左栏也有直接入口。没有运行游戏时仍可用。按 A 勾选或取消，L2 / R2 翻页，B 返回。选好后点「加入对话」放进草稿 |
-| Y / 语音 | 未配置时进入语音设置。配置后按 Y 录音，再按 Y 转写，B 丢弃 |
-| 插话 / 排队 | 在本轮工具结束后补充要求，或等当前任务结束再执行 |
-| 更多 → 历史 | 从消息节点继续、开启新对话、压缩上下文、把当前分支导出到 Documents/2P |
-| 更多 → 语音设置 | 下载、切换或删除模型，配置本机语言与 CPU / Vulkan。L2 / R2 翻页 |
-| 更多 → 设置 | 选择服务、管理 ChatGPT 登录与模型、管理密钥、开关游戏画面读取、选择项目文件夹 |
+| D-pad / `A` / `B` | Move, confirm, or go back. During approvals, use the D-pad to choose deny or allow once |
+| `L1` / `R1` | Switch between `Chat` and `Code` |
+| `L2` / `R2` | Scroll messages and approvals up or down |
+| `R3` / `Expand` | Toggle compact header and mode bar while keeping input and shortcuts active. Press `R3` or `B` to collapse |
+| `Full screen` | Open two-pane view. `B` steps back one layer, or returns to the sidebar from main chat or approval. Switching views never approves an action |
+| View button / `More` | Open `History`, `Settings`, new chat, and `Screenshots`, and show the current model name |
+| `☰` (above right stick) | Send the current draft and pending screenshots without moving focus to `☰ Send`. Disabled while recording, generating, or approving |
+| `More > Screenshots` | Browse local Steam screenshots (also linked from the left rail in `Full screen`). Works with no game running. Press `A` to toggle selection, `L2` / `R2` to change pages, `B` to go back, and `Attach` to add to your draft |
+| `Y` / Voice | Opens `Voice settings` when unconfigured. Otherwise press `Y` to record, `Y` to transcribe, or `B` to discard |
+| `Steer` / `Queue` | Add instructions after the current tool finishes (`Steer`), or wait until the current task finishes (`Queue`) |
+| `More > History` | Continue from a message node, start a new chat, compact context, or export the active branch to `Documents/2P` |
+| `More > Voice settings` | Download, switch, or delete models, and configure local language and CPU or Vulkan (`L2` / `R2` to change pages) |
+| `More > Settings` | Pick a provider, manage ChatGPT sign-in and models, manage keys, toggle `Game screen`, and choose a project folder |
 
-「本地截图」默认按文件修改时间从新到旧排列。游戏运行时可以切换「只看当前」和「全部游戏」。每次最多选 4 张，角标表示发送顺序。点草稿里的缩略图可放大，按 L2 / R2 切换预览，B 收起。选「调整」可增减图片，「移除」或「清空」只会撤下草稿附件。按 ☰ 或点「发送」才会发给模型。可用 Steam + R1 保存需要的画面。
+`Screenshots` sorts newest first by file modification time. While a game is running, switch between **This game** and **All games**. Select up to 4 images per message (badges mark send order). Select a draft thumbnail to enlarge it, use `L2` / `R2` to switch previews, and press `B` to close. **Edit** adjusts selected images, and **Remove** or **Clear** drops draft attachments only. Nothing is sent until you press `☰` or `Send`. Press `Steam + R1` to capture moments you want to share.
 
-命令也能从输入框使用。/new 开新会话，/tree 查看分支，/compact 调用模型总结上下文。开发模式下，@src/main.py 引用文本，!git status 逐条审批后执行，/skill:review 调用项目 .agents/skills/review/SKILL.md，/review 可展开 .2p/prompts/review.md 内的 $1、$2、$@。项目根目录的 AGENTS.md 会加入开发指令。
+Input commands work directly in the text box. `/new` starts a new session, `/tree` shows branches, and `/compact` asks the model to summarize context. In `Code` mode, `@src/main.py` references a text file, `!git status` runs a command after per-command approval, `/skill:review` runs `.agents/skills/review/SKILL.md` in your project, and `/review` expands `$1`, `$2`, and `$@` inside `.2p/prompts/review.md`. A root `AGENTS.md` file is added to `Code` instructions.
 
-## 本机、模型和隐私
+## Privacy and permissions
 
-- Agent 循环、文件访问、子进程、审批和历史在 Deck 上。对话和开发的模型推理由所选服务承担。无需在 Deck 安装 Pi、Node、Codex 或 Claude Code。把自定义服务指向本机模型服务器可在本地推理，需模型支持流式聊天、工具和所用的图片格式。
-- ChatGPT 订阅使用流式 Responses API。OpenAI API Key、Claude、Grok、Gemini 和其他兼容接口保持独立配置。Claude、Grok 和 Antigravity 的订阅登录尚未接入。
-- 发送时会包含游戏名、AppID 和当前会话上下文。开发模式默认允许模型读取指定项目的普通文本，工具输出可能包含源码和隐私数据并发给所选服务。敏感路径过滤只能降低误读风险。仅选可信项目，命令、语音、截图和服务都需自行审查。无遥测。
-- 2P 每次发送时重新获取 Steam 的当前游戏信息。换游戏时会明确提示模型以新游戏为准。自动读取按提问触发，每条最多一次，不会在后台连续录屏。取帧前后都核对 Gamescope 底层画面和游戏 AppID。失败时不改读桌面或相册。画面只供紧接着的一次推理使用，不存入相册或会话文件。同一游戏的上一次画面仅在内存中保留一个用于判断图片数据是否相同的数值，无法用它回看旧图。游戏可能显示个人信息，自动判断也可能误判，在敏感场景请先关闭自动读取。
-- 相册只在打开时扫描本机 Steam 默认截图目录下的 JPG、JPEG 和 PNG，不下载云端图片。共用 Deck 时可能看见同机其他 Steam 用户保存的截图。选图及预览在本机进行，发送时只带勾选的图片和对应游戏信息。附件可能随该任务的多轮模型调用重复发送。历史记录保留来源游戏，不保存图片，下一条消息也不会沿用之前的图片。
-- 如果截图超过 3 MiB，2P 会尝试用系统 ffmpeg 在内存中缩小，原文件不动。源文件最大 32 MiB。多图识别能力取决于所选模型。
-- 设置文件 config.json、语音偏好 voice.json、ChatGPT 凭据 chatgpt.json 与本地历史 sessions.jsonl 在 DECKY_PLUGIN_SETTINGS_DIR 中，通常为 ~/homebrew/settings/2P。目录权限 0700，文件权限 0600，**未加密**。同一用户和经批准的主机命令可能读取这些数据。聊天按模式、项目、服务及自定义地址分开，重启可恢复已落盘的历史。任务不会在插件卸载或设备重启后自动恢复运行。
-- 不申请 root。常规写入展示差异，审批时若文件变动会拒绝覆盖。Bash 以低优先级运行，45 秒超时。点击停止会尝试结束在运行的命令组，无法撤销已写入的文件、已发送的请求和已产生的费用。没有独立安全沙箱。
+- **Local tools and model inference stay separate.** The agent loop, file access, subprocesses, approvals, and history run locally on your Deck. Model inference for `Chat` and `Code` runs on the provider you choose. You do not need Pi, Node, Codex, or Claude Code on the Deck. Pointing a custom provider at a local model server keeps inference local when that model supports streaming chat, tools, and the image format used.
+- ChatGPT sign-in uses the streaming Responses API. OpenAI API key, Claude, Grok, Gemini, and compatible endpoints use separate configs. Subscription sign-in for Claude, Grok, and Antigravity is not yet supported.
+- Sending includes the game name, AppID, and active session context. `Code` mode lets the model read ordinary text files in the selected project by default. Tool output can contain source code and private data and is sent to your active provider. Sensitive-path filtering lowers accidental read risk only. Select trusted projects only, and review commands, voice transcripts, screenshots, and providers yourself. 2P sends no telemetry.
+- 2P checks Steam for the active game on every send and tells the model to follow the new game after a switch. Automatic `Game screen` reads trigger on demand at most once per message and never record continuously in the background. 2P verifies the underlying Gamescope surface and game AppID before and after taking a frame. On failure, it skips reading and leaves your desktop and gallery untouched. Frames are used for the next single inference call only and are never saved to your gallery or session file. Only a numeric value used to detect identical image data stays in memory for the same game, and it cannot be used to view earlier frames. Games can display personal information, and automatic detection can make mistakes. Turn `Game screen` to `Off` in sensitive scenes.
+- `Screenshots` scans JPG, JPEG, and PNG files in your local Steam default screenshot folder only when opened, without downloading cloud images. Shared Decks may show screenshots saved by other Steam users on the same device. Browsing and previewing stay local. Sending attaches only the images you checked and their game metadata. Attachments may be re-sent across multiple model calls during the same task. History keeps the source game name without saving image data, and later messages do not carry previous attachments forward.
+- Screenshots larger than 3 MiB are optionally downscaled in memory with system `ffmpeg`, leaving the original file untouched. Source files are capped at 32 MiB. Multi-image quality depends on the selected model.
+- Settings and state files live in `DECKY_PLUGIN_SETTINGS_DIR` (usually `~/homebrew/settings/2P`) and include `config.json`, `voice.json`, `chatgpt.json`, and `sessions.jsonl`. The directory uses mode `0700` and files use mode `0600`. **These files are unencrypted.** Processes under the same user and approved host commands can read them. Chats are separated by mode, project, provider, and custom URL, and saved history restores after restart. Running tasks do not resume automatically after plugin unload or device reboot.
+- 2P never requests root. Regular file edits display a diff, and 2P refuses to overwrite if the file changed before approval. Bash runs at low priority with a 45-second timeout. Stopping tries to terminate the active command group and cannot undo written files, sent requests, or provider charges. There is no separate security sandbox.
 
-## 构建
+## Troubleshooting
 
-构建机使用 Linux x86-64、Node.js 22 或 24、npm、Python 3.11+ 和系统 OpenSSL。前端使用 Decky 组件，Python 后端使用标准库和 Loader 提供的 decky。ChatGPT 登录通过 /usr/bin/openssl 验证签名。
+- If Decky shows only URL installation, follow the loopback method in [docs/DECK.md](docs/DECK.md#installation).
+- If live game frame capture fails or you want to pause it, turn `Game screen` to `Off` under `More > Settings > Game screen` and press `Save`, or attach an image with `Screenshots`.
+- If a local voice model download fails or your network blocks Hugging Face, see [docs/DECK.md](docs/DECK.md#offline-installation) and [docs/DECK.md](docs/DECK.md#local-voice).
+- If ChatGPT sign-in does not open the browser, retry or open the temporary sidebar link on the same Deck. If sign-out revocation was unconfirmed, disconnect 2P in [ChatGPT settings](https://chatgpt.com/settings/usage).
+- For current limitations and test notes, check [docs/DECK.md](docs/DECK.md#known-issues).
 
-编译内置语音程序还需要 GCC/G++、CMake、Ninja、Vulkan 开发头文件及加载器、SPIRV-Headers、glslc、curl、tar、coreutils、binutils。首次 `npm run build:whisper` 下载并校验固定版本的 whisper.cpp 源码。若系统头文件缺少 `VK_EXT_layer_settings`，脚本会在 build/ 中下载并校验 Khronos Vulkan-Headers v1.4.309。发布包面向 x86-64 AVX2 的 SteamOS，需要 glibc 2.38+ 和 libvulkan.so.1。录音使用系统的 parec 或 pw-record，截图使用 gamescopectl 和 xprop。
+## Building from source
 
-~~~bash
+Build hosts need Linux x86-64, Node.js 22 or 24, `npm`, Python 3.11+, and system OpenSSL. The frontend uses Decky components, and the Python backend uses the standard library plus `decky` supplied by Decky Loader. ChatGPT sign-in verifies signatures with `/usr/bin/openssl`.
+
+Compiling the bundled Whisper binary also requires GCC/G++, CMake, Ninja, Vulkan development headers and loader, `SPIRV-Headers`, `glslc`, `curl`, `tar`, `coreutils`, and `binutils`. The first `npm run build:whisper` downloads and verifies a pinned `whisper.cpp` source archive. When system headers lack `VK_EXT_layer_settings`, the script downloads and verifies Khronos `Vulkan-Headers` v1.4.309 inside `build/`. Release packages target x86-64 AVX2 SteamOS with glibc 2.38+ and `libvulkan.so.1`. Recording uses `parec` or `pw-record`, and frame capture uses `gamescopectl` and `xprop`.
+
+```bash
 npm ci
 npm run package
 cd release
-sha256sum -c 2P-0.1.1.zip.sha256.txt
-~~~
+sha256sum -c 2P-0.1.2.zip.sha256.txt
+```
 
-### Windows 和 WSL
+### Windows and WSL
 
-使用 x86-64 Debian 12 的 WSL 2 时，在 Debian 中首次准备编译工具。
+With WSL 2 running x86-64 Debian 12, install build tools once inside Debian.
 
-~~~bash
+```bash
 sudo apt-get update
 sudo apt-get install --no-install-recommends python3 g++ cmake ninja-build libvulkan-dev spirv-headers glslc curl binutils openssl ca-certificates util-linux
-~~~
+```
 
-之后在 Windows 的仓库根目录打开 PowerShell 执行以下命令。
+Then run the packager from the repository root in PowerShell on Windows.
 
-~~~powershell
+```powershell
 wsl.exe -d Debian -- bash scripts/package-wsl.sh
-~~~
+```
 
-脚本在 WSL 的 `~/.cache/decky-2p` 下校验并解压 Node.js 24.12.0，复制当前工作区的构建输入并统一文本换行。它在 Linux 文件系统里执行 `npm ci` 和 `npm run package`，最后将 ZIP 和校验文件复制到 Windows 工作区的 `release/`。重复执行会复用编译缓存，Windows 的 node_modules 保持不变。
+The script verifies and unpacks Node.js 24.12.0 under `~/.cache/decky-2p` in WSL, copies build inputs from the workspace with normalized line endings, runs `npm ci` and `npm run package` on the Linux filesystem, and copies the ZIP and checksum file back to `release/` on Windows. Later runs reuse the build cache, and Windows `node_modules` stays untouched.
 
-### 构建检查和终端入口
+### Build checks and developer CLI
 
-打包包含类型检查、Rollup、Python 测试、模拟 Decky 交互、Whisper 构建、解压后的插件导入与二进制启动检查。安装包只包含 2P/ 目录下的运行文件及版权说明。自动化测试不调用真实账号或付费服务。
+Packaging runs type checks, Rollup bundling, Python tests, simulated Decky interaction checks, the Whisper build, and post-extract plugin import and binary startup tests. Release archives contain runtime files and license notices under `2P/` only. Automated tests never call real accounts or paid services.
 
-可在仓库外的项目上使用开发用终端入口。它与插件共享实现，运行状态默认独立。
+You can run the developer CLI on projects outside this repository. It shares the plugin implementation and keeps separate state by default.
 
-~~~bash
+```bash
 PYTHONPATH=py_modules python3 -m twop --help
 PYTHONPATH=py_modules python3 -m twop --provider Compatible --base http://127.0.0.1:11434/v1 --model MODEL
 printf '%s\n' '{"op":"state"}' | PYTHONPATH=py_modules python3 -m twop --rpc
-~~~
+```
 
-可通过 TWOP_API_KEY 为非 RPC 命令提供临时密钥。单次提示词模式默认拒绝写入和命令。RPC 走标准输入输出，每行一个 JSON 对象。只有明确发起 ChatGPT 登录时才临时监听本机回调。示例和接口说明见 [docs/SCOPE.md](docs/SCOPE.md)。
+Set `TWOP_API_KEY` to pass a temporary key to non-RPC commands. Single-prompt mode denies writes and shell commands by default. RPC exchanges one JSON object per line over stdin and stdout. The CLI opens a temporary local callback listener only when you explicitly start ChatGPT sign-in. See [docs/SCOPE.md](docs/SCOPE.md#developer-interface) for examples and interface details.

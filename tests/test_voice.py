@@ -49,10 +49,18 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         await self.v.task
         return await self.send("state")
 
+    async def test_saved_chinese_survives_english_default(self):
+        await self.send("voice_set", language="zh")
+        restarted = Service(self.home, self.home / "settings")
+        self.addAsyncCleanup(restarted.close)
+        self.assertEqual(restarted.voice.options["language"], "zh")
+        self.assertIn("当前游戏", media.hint("Portal", None, "zh"))
+        self.assertEqual(media.hint("Portal", None, "en"), "Portal")
+
     async def test_download_verify_switch_persist_and_remove(self):
         state = await self.send("state")
         self.assertFalse(state["ready"])
-        self.assertEqual([state[k] for k in ("source","device","language")], ["base","cpu","zh"])
+        self.assertEqual([state[k] for k in ("source","device","language")], ["base","cpu","en"])
         self.mock.assert_not_called()
         state = await self.install()
         self.assertTrue(state["ready"])
@@ -86,7 +94,7 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         await self.install()
         self.v.path("base").write_bytes(b"?"*len(DATA))
         with patch.object(self.s.rec,"start") as start:
-            self.assertIn("校验失败", (await self.s.request(dict(op="record")))["error"])
+            self.assertIn("checksum failed", (await self.s.request(dict(op="record")))["error"])
             start.assert_not_called()
         self.assertFalse((await self.send("state"))["ready"])
         self.assertTrue((await self.install())["ready"])
@@ -99,7 +107,7 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
                 (1, 2, 3, len(DATA)) if p == path and p.exists() else stamp(p))):
             await self.install()
             path.write_bytes(b"?" * len(DATA))
-            with self.assertRaisesRegex(ValueError, "校验失败"):
+            with self.assertRaisesRegex(ValueError, "checksum failed"):
                 await self.v.route(None)
 
     async def test_cancel_and_unload_do_not_activate_partial_model(self):
@@ -131,12 +139,12 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_storage_network_and_unknown_model(self):
         voice.shutil.disk_usage.return_value.free = 1
-        self.assertIn("空间", (await self.install())["error"])
+        self.assertIn("free storage", (await self.install())["error"])
         self.mock.assert_not_called()
         voice.shutil.disk_usage.return_value.free = 10**9
         self.mock.side_effect = OSError("PRIVATE")
         state = await self.install()
-        self.assertIn("下载失败",state["error"])
+        self.assertIn("Download failed",state["error"])
         self.assertNotIn("PRIVATE",str(state))
         for params in [dict(op="voice_download", model="../../example"), dict(op="voice_delete",model="manual"),
                        dict(op="voice_set",model="cloud"), dict(op="voice_set",device="unsafe"),
@@ -212,7 +220,7 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(args[args.index("-ac")+1],"384")
                 self.assertEqual(args[args.index("--prompt")+1],"上下文")
                 self.assertFalse(Path(args[-1]).exists())
-        with self.assertRaisesRegex(ValueError,"安静"):
+        with self.assertRaisesRegex(ValueError,"too quiet"):
             await media.local_voice("cli","model",b"\0"*64000)
 
     async def test_unload_stops_transcription_and_removes_wav(self):

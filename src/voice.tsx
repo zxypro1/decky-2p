@@ -3,13 +3,13 @@ import type { Command, State } from "./api";
 import { Button, Row } from "./controls";
 
 const names: Record<string, string> = {
-  base: "Base Q5", small: "Small Q5", manual: "自备模型", cloud: "OpenAI API"
+  base: "Base Q5", small: "Small Q5", manual: "Custom model", cloud: "OpenAI API"
 };
 export function voiceLabel(state: State) {
   const v = state.voice;
-  if (v?.downloading) return "正在下载 " + names[v.downloading];
-  if (!v?.ready) return "待设置";
-  return v.source === "cloud" ? "OpenAI 云端" : names[v.source] + " · 本机";
+  if (v?.downloading) return "Downloading " + names[v.downloading];
+  if (!v?.ready) return "Needs setup";
+  return v.source === "cloud" ? "OpenAI cloud" : names[v.source] + " · local";
 }
 
 export function VoicePanel({ state, run, back }: {
@@ -25,58 +25,58 @@ export function VoicePanel({ state, run, back }: {
     run({op:"voice_set", ...opts});
   };
   return <>
-    <Row><Button click={back}>B 返回</Button><b className="pick">语音输入</b></Row>
+    <Row><Button click={back}>B Back</Button><b className="pick">Voice input</b></Row>
     <div className="voiceStatus">
       <b>{voiceLabel(state)}</b>
-      <div className={v.notice ? "tag" : "sub"}>{v.notice || "按 Y 录音，再按 Y 填入草稿。B 丢弃。"}</div>
+      <div className={v.notice ? "tag" : "sub"}>{v.notice || "Press Y to record, then press Y again to add text to your draft. Press B to discard."}</div>
     </div>
     {v.error && <div className="warn">{v.error}</div>}
-    {!v.available && <div className="warn">找不到可执行的 whisper-cli，请重新安装完整插件。</div>}
-    <div className="title">本机 Whisper</div>
-    <small>多语言模型从 Hugging Face 下载一次。录音留在本机，转写失败也不会上传。</small>
+    {!v.available && <div className="warn">Executable whisper-cli not found. Reinstall the full plugin.</div>}
+    <div className="title">Local Whisper</div>
+    <small>Downloads multilingual models once from Hugging Face. Audio stays on this Deck and is never uploaded, even if transcription fails.</small>
     {["base", "small", ...(v.installed.includes("manual") ? ["manual"] : [])].map(id => {
       const installed = v.installed.includes(id);
       const using = v.source === id && v.ready;
       const size = Math.round(v.sizes[id] / 1e6);
       return <div key={id} className={"pad voiceCard" + (using ? " selected" : "")}>
         <div className="voiceHeading">
-          <b>{names[id]}</b><span>{using ? "使用中" : installed ? "已下载" : id === "base" ? "推荐" : ""}</span>
+          <b>{names[id]}</b><span>{using ? "Active" : installed ? "Downloaded" : id === "base" ? "Recommended" : ""}</span>
         </div>
-        <div className="sub">{id === "manual" ? "whisper.bin · 手动安装" :
-          size + " MB · " + (id === "base" ? "适合游戏中的短句" : "模型更大，转写更慢")}</div>
+        <div className="sub">{id === "manual" ? "whisper.bin · manual install" :
+          size + " MB · " + (id === "base" ? "Good for short in-game phrases" : "Larger model, slower transcription")}</div>
         {v.downloading === id ? <>
           <div className="voiceTrack" role="progressbar" aria-label={names[id]} aria-valuenow={pct}>
             <div style={{width:pct+"%"}} />
           </div>
           <Row><small>{pct}% · {Math.floor(v.received / 1e6)} MB</small>
             <Button disabled={v.stopping} click={() => run({op:"voice_cancel"})}>
-              {v.stopping ? "取消中…" : "取消下载"}
+              {v.stopping ? "Canceling…" : "Cancel download"}
             </Button></Row>
         </> : confirm === id ? <>
-          <small>要删除 {names[id]} 吗？之后可以重新下载。</small>
-          <Row><Button click={() => setConfirm("")}>保留</Button>
-            <Button tone="active" click={() => { setConfirm(""); run({op:"voice_delete", model:id}); }}>确认删除</Button></Row>
+          <small>Delete {names[id]} now? You can download it again later.</small>
+          <Row><Button click={() => setConfirm("")}>Keep</Button>
+            <Button tone="active" click={() => { setConfirm(""); run({op:"voice_delete", model:id}); }}>Confirm delete</Button></Row>
         </> : <Row>
           {!using && <Button tone={id === "base" && !v.ready ? "active" : ""} disabled={busy || !v.available}
             click={() => installed ? set({model:id}) : run({op:"voice_download",model:id})}>
-            {installed ? "启用" : "下载并启用"}
+            {installed ? "Enable" : "Download and enable"}
           </Button>}
-          {installed && id !== "manual" && <Button tone="subtle" disabled={busy} click={() => setConfirm(id)}>删除模型</Button>}
+          {installed && id !== "manual" && <Button tone="subtle" disabled={busy} click={() => setConfirm(id)}>Delete model</Button>}
         </Row>}
       </div>;
     })}
-    <div className="title">本机识别语言</div>
-    <Row>{[["zh","中文"],["auto","自动"],["en","English"]].map(([id,label]) =>
+    <div className="title">Local language</div>
+    <Row>{[["en","English"],["auto","Auto"],["zh","Chinese"]].map(([id,label]) =>
       <Button key={id} tone={v.language === id ? "active" : ""} disabled={busy}
         click={() => set({language:id})}>{label}</Button>)}</Row>
-    <div className="title">本机推理</div>
-    <Row><Button tone={v.device === "cpu" ? "active" : ""} disabled={busy} click={() => set({device:"cpu"})}>CPU · 2 线程</Button>
-      <Button tone={v.device === "vulkan" ? "active" : ""} disabled={busy} click={() => set({device:"vulkan"})}>Vulkan 优先</Button></Row>
-    <small>默认低优先级 CPU。Vulkan 会与游戏共享 GPU，卡顿时可切回 CPU。</small>
-    <div className="title">云端转写</div>
-    <small>选择后按 Y 确认转写会将录音发给 OpenAI。单独使用 API Key 计费。</small>
+    <div className="title">Local inference</div>
+    <Row><Button tone={v.device === "cpu" ? "active" : ""} disabled={busy} click={() => set({device:"cpu"})}>CPU · 2 threads</Button>
+      <Button tone={v.device === "vulkan" ? "active" : ""} disabled={busy} click={() => set({device:"vulkan"})}>Prefer Vulkan</Button></Row>
+    <small>Defaults to low-priority CPU. Vulkan shares the GPU with games, so switch back to CPU if games stutter.</small>
+    <div className="title">Cloud transcription</div>
+    <small>When selected, pressing Y to confirm transcription sends audio to OpenAI. Billed separately through your API key.</small>
     <Row><Button disabled={busy || !state.profiles.OpenAI.hasKey || cloud} tone={cloud ? "active" : ""}
-      click={() => set({model:"cloud"})}>{!state.profiles.OpenAI.hasKey ? "需先配置 OpenAI API Key" :
-        cloud ? "正在使用 OpenAI API" : "改用 OpenAI API"}</Button></Row>
+      click={() => set({model:"cloud"})}>{!state.profiles.OpenAI.hasKey ? "Configure an OpenAI API key first" :
+        cloud ? "Using OpenAI API" : "Switch to OpenAI API"}</Button></Row>
   </>;
 }

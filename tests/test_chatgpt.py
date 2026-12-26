@@ -206,7 +206,8 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"Content-Length: {len(body.encode())}\r\n", headers)
         self.assertIn("Cache-Control: no-store", headers)
         self.assertIn("default-src 'none'", headers)
-        self.assertIn("2P 已收到登录回调", body)
+        self.assertIn('<html lang="en">', body)
+        self.assertIn("2P received the sign-in callback", body)
         self.assertIn("background:#101a24;color:#eef4fb", body)
         self.assertNotIn(q["state"], result)
         self.assertNotIn("<script", body)
@@ -232,11 +233,17 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(auth["link"])
         self.assertFalse(self.forms)
 
+    async def test_untrusted_exception_with_login_prefix_is_hidden(self):
+        with patch("twop.chatgpt.grant", side_effect=ValueError("ChatGPT PRIVATE")):
+            auth = await self.finish(await self.begin(), code="SECRET", client_id="issued")
+        self.assertEqual(auth["notice"], "Invalid sign-in response. Authorize again.")
+        self.assertNotIn("PRIVATE", str(auth))
+
     async def test_token_tls_failure_names_step_without_leaking_exception(self):
         self.request.side_effect = urllib.error.URLError(ssl.SSLCertVerificationError("PRIVATE"))
         auth = await self.finish(await self.begin(), code="SECRET", client_id="issued")
-        self.assertIn("兑换授权码", auth["notice"])
-        self.assertIn("TLS 证书", auth["notice"])
+        self.assertIn("code exchange", auth["notice"])
+        self.assertIn("TLS verification failed", auth["notice"])
         self.assertNotIn("PRIVATE", str(auth))
         self.assertFalse(auth["accounts"])
         self.assertEqual(self.request.call_count, 1)
@@ -245,7 +252,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         await self.begin()
         result = await browse(self.redirect + "?state=bad&code=SECRET")
         self.assertIn("400 Bad Request", result)
-        self.assertIn("无效或已过期", result)
+        self.assertIn("invalid or expired", result)
         self.assertNotIn("SECRET", result)
         self.assertEqual(self.accounts.action, "login")
 
@@ -276,7 +283,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(q["nonce"], q2["nonce"])
         self.assertEqual(q["ext_agent_host_id"], q2["ext_agent_host_id"])
         denied = await self.finish(q2, error="access_denied")
-        self.assertIn("未获授权", denied["notice"])
+        self.assertIn("not authorized", denied["notice"])
         self.assertFalse(self.forms)
         self.scopes = "openid profile email"
         ident = await self.connect()
@@ -287,7 +294,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(repeat["client_id"], "issued")
         self.assertNotIn("agent_name_hint", repeat)
         result = await self.finish(repeat, code="SECRET", client_id="unexpected")
-        self.assertIn("不匹配", result["notice"])
+        self.assertIn("mismatch", result["notice"])
         self.assertEqual(len(self.forms), 1)
 
     async def test_isolation_refresh_and_sign_out(self):
@@ -330,7 +337,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(q["client_id"], "issued")
         self.sub = "changed"
         result = await self.finish(q, code="NEW")
-        self.assertIn("不一致", result["notice"])
+        self.assertIn("does not match", result["notice"])
         self.assertFalse(result["accounts"][0]["signed"])
 
     async def test_game_screen_uses_only_the_current_question_and_one_frame(self):
@@ -427,7 +434,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.accounts.records[ident]["expires"] = 0
         await self.rpc("send", text="hi")
         await self.agent.task
-        self.assertIn("重新登录", self.agent.error)
+        self.assertIn("Sign in again", self.agent.error)
         self.assertNotIn("PRIVATE_REFRESH", self.accounts.file.read_text())
         self.assertIn("error", await self.service.request(dict(op="send", text="hi")))
         self.assertEqual(len(self.requests), 1)
@@ -464,7 +471,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
             await self.rpc("chatgpt_logout", account=ident)
             await self.accounts.task
         self.assertNotIn("PRIVATE_REFRESH1", self.accounts.file.read_text())
-        self.assertIn("未确认", self.accounts.notice)
+        self.assertIn("unconfirmed", self.accounts.notice)
 
     async def test_reauthorization_cannot_inherit_missing_scopes(self):
         ident = await self.connect()

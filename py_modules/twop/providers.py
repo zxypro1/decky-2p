@@ -43,14 +43,14 @@ def endpoint(cfg):
     local = url.hostname in ("localhost", "127.0.0.1", "::1")
     if (not url.hostname or url.username is not None or url.query or url.fragment or "\\" in base
             or not (url.scheme == "https" or (local and url.scheme == "http"))):
-        raise ValueError("自定义地址须为 HTTPS 或本机 HTTP，不含用户信息和查询参数")
+        raise ValueError("Custom URL must use HTTPS or local HTTP with no user info or query parameters")
     return base
 
 
 def headers(cfg):
     key = cfg.get("key", "")
     if not key and cfg["provider"] != "Compatible":
-        raise ValueError("请先在设置中填写 API Key")
+        raise ValueError("Enter an API key in Settings first")
     if cfg["provider"] == "Claude":
         return {"x-api-key": key, "anthropic-version": "2023-06-01"}
     return {"Authorization": "Bearer " + key} if key else {}
@@ -121,7 +121,7 @@ def parse(lines, delta, stop):
             raise InterruptedError
         size += len(line)
         if size > 4_000_000:
-            raise ValueError("回复过长")
+            raise ValueError("Reply is too long")
         if not line.startswith(b"data:"):
             continue
         data = line[5:].strip()
@@ -132,7 +132,7 @@ def parse(lines, delta, stop):
             continue
         event = json.loads(data)
         if event.get("error") or event.get("type") == "error":
-            raise ValueError("模型中断了回复，请检查模型名和额度")
+            raise ValueError("Model stopped replying. Check the model name and quota.")
         kind = event.get("type")
         usage.update(event.get("usage") or event.get("message", {}).get("usage") or {})
         piece = ""
@@ -147,7 +147,7 @@ def parse(lines, delta, stop):
             if "partial_json" in d:
                 calls[event["index"]]["json"] += d["partial_json"]
         elif kind == "message_delta" and event.get("delta", {}).get("stop_reason") == "max_tokens":
-            raise ValueError("回复被截断，请缩短请求")
+            raise ValueError("Reply was cut off. Shorten your request.")
         elif kind == "message_stop":
             finished = True
         elif event.get("choices"):
@@ -163,19 +163,19 @@ def parse(lines, delta, stop):
                 if part.get("extra_content"):
                     c["extra_content"] = part["extra_content"]
             if choice.get("finish_reason") in ("length", "content_filter"):
-                raise ValueError("回复被截断，未执行未完成的工具请求")
+                raise ValueError("Reply was cut off. Skipped incomplete tool request.")
             if choice.get("finish_reason"):
                 finished = True
         if piece:
             chunks.append(piece)
             delta(piece)
     if not finished or not (chunks or calls) or len(calls) > 12:
-        raise ValueError("回复不完整，请重试或检查流式接口")
+        raise ValueError("Incomplete reply. Try again or check streaming support.")
     ids = set()
     for c in calls.values():
         c["args"] = json.loads(c.pop("json") or "{}")
         if not c["id"] or c["id"] in ids or not isinstance(c["args"], dict):
-            raise ValueError("工具参数格式错误")
+            raise ValueError("Invalid tool argument format")
         ids.add(c["id"])
     return {"role": "assistant", "content": "".join(chunks), "calls": list(calls.values()),
             "tokens": usage.get("total_tokens", usage.get("input_tokens", 0) + usage.get("output_tokens", 0))}
@@ -201,11 +201,11 @@ def stream(args, delta, stop):
                     raise responses.failure(exc.code, data, exc.headers.get("x-request-id")) from None
             exc.close()
             if exc.code not in (429, 500, 502, 503, 504) or n == 2:
-                raise ValueError(f"HTTP {exc.code} · 请检查密钥、模型、配额及图片支持") from None
+                raise ValueError(f"HTTP {exc.code} · Check your API key, model, quota, and image support.") from None
             if stop.wait(2 ** n):
                 raise InterruptedError
         except (OSError, TimeoutError):
-            raise ValueError("模型连接失败，请检查地址与网络") from None
+            raise ValueError("Could not connect to the model. Check the URL and network.") from None
 
 
 async def complete(cfg, system, messages, tools, image, delta):

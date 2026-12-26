@@ -16,15 +16,19 @@ TOKEN = ISSUER + "/api/accounts/oauth/token"
 PLAN = "chatgpt.tokens.use.direct"
 DYNAMIC = "dynamic_agent_client"
 CALLBACK = "/auth/callback"
-REGION_ERROR = "ChatGPT 服务不支持当前地区。请核对 OpenAI 支持的国家和地区。"
+REGION_ERROR = "ChatGPT is not available in this region. Check OpenAI supported countries and regions."
+
+
+class LoginError(ValueError):
+    """A local sign-in error safe to show in the plugin."""
 
 
 def callback_page(accepted):
     # Static content only. Never echo the request URL, code or issuer's error text.
-    title = "2P 已收到登录回调" if accepted else "这次登录请求无效或已过期"
-    detail = "请关闭此页，回到「… → Decky → 2P」查看授权结果。" if accepted else "请回到 2P 重新发起登录。"
-    return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>2P · ChatGPT 登录</title>
+    title = "2P received the sign-in callback" if accepted else "This sign-in request is invalid or expired"
+    detail = "Close this page and return to … → Decky → 2P to check the authorization result." if accepted else "Return to 2P and start sign-in again."
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>2P · ChatGPT sign-in</title>
 <style>
 body{{margin:0;background:#101a24;color:#eef4fb;font:20px/1.6 sans-serif}}
 main{{max-width:33em;margin:12vh auto;padding:0 6vw}}
@@ -82,9 +86,9 @@ def verify(token, keys, client, nonce=None):
             raise ValueError
         return claims
     except FileNotFoundError:
-        raise ValueError("验证 ChatGPT 登录需要系统 OpenSSL") from None
+        raise LoginError("OpenSSL is required to verify ChatGPT sign-in") from None
     except (IndexError, KeyError, TypeError, ValueError, AttributeError, subprocess.SubprocessError):
-        raise ValueError("无法验证 ChatGPT 身份，请检查系统时间后重新登录") from None
+        raise LoginError("Could not verify ChatGPT identity. Check system time and sign in again.") from None
 
 
 class Login:
@@ -144,13 +148,13 @@ class Login:
         finally:
             self.close()
         if params.get("error") == "unsupported_country_region_territory":
-            raise ValueError(REGION_ERROR)
+            raise LoginError(REGION_ERROR)
         if "error" in params:
-            raise ValueError("ChatGPT 登录已取消或未获授权")
+            raise LoginError("ChatGPT sign-in was canceled or not authorized")
         client = params.get("client_id", record.get("client_id"))
         if (not client or client == DYNAMIC or client != record.get("client_id", client)
                 or not params.get("code") or len(client) > 256):
-            raise ValueError("ChatGPT 注册信息不匹配，请重新登录")
+            raise LoginError("ChatGPT registration mismatch. Sign in again.")
         return dict(grant_type="authorization_code", client_id=client, code=params["code"],
                     code_verifier=self.verifier, redirect_uri=self.redirect, resource=API)
 

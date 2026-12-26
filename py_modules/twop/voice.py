@@ -27,7 +27,7 @@ class ModelRedirect(urllib.request.HTTPRedirectHandler):
         host = url.hostname or ""
         if (url.scheme != "https" or url.username is not None or url.port not in (None, 443)
                 or not (host == "huggingface.co" or host.endswith((".hf.co", ".huggingface.co")))):
-            raise ValueError("模型下载地址无效")
+            raise ValueError("Invalid model download URL")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -65,7 +65,7 @@ class Voice:
         self.binary = runtime()
         self.verified, self.corrupt = {}, {}
         self.options = dict(source="manual" if self.installed("manual") else "base",
-                            language="zh", device="cpu")
+                            language="en", device="cpu")
         if self.file.exists():
             self.options.update(json.loads(self.file.read_text()))
         self.task = None
@@ -77,7 +77,7 @@ class Voice:
         if model == "manual":
             return self.directory / "whisper.bin"
         if model not in MODELS:
-            raise ValueError("未知语音模型")
+            raise ValueError("Unknown voice model")
         return self.directory / "models" / f"ggml-{model}-q5_1.bin"
 
     def installed(self, model):
@@ -97,15 +97,15 @@ class Voice:
     async def local(self, source):
         path = self.path(source)
         if not self.binary:
-            raise ValueError("缺少可执行的 whisper-cli，请重新安装完整的 2P 安装包")
+            raise ValueError("Executable whisper-cli is missing. Reinstall the full 2P package.")
         if not self.installed(source):
-            raise ValueError("请先在语音设置里下载本地模型")
+            raise ValueError("Download a local model in Voice settings first")
         before = stamp(path)
         if source in MODELS and (not before or self.verified.get(source) != before):
             if await asyncio.to_thread(digest, path) != MODELS[source][1] or before != stamp(path):
                 self.verified.pop(source, None)
                 self.corrupt[source] = before
-                self.error = "文件校验失败，请重新下载"
+                self.error = "File checksum failed. Download again."
                 raise ValueError(self.error)
             self.verified[source] = before
         return self.binary, path
@@ -113,7 +113,7 @@ class Voice:
     async def route(self, key):
         if self.options["source"] == "cloud":
             if not key:
-                raise ValueError("云端转写需单独的 OpenAI API Key，也可选用本地模型")
+                raise ValueError("Cloud transcription requires a separate OpenAI API key. You can also use a local model.")
             return key
         return await self.local(self.options["source"])
 
@@ -128,61 +128,61 @@ class Voice:
             self.cancel.set()
             return
         if self.downloading:
-            raise ValueError("请先完成或取消当前下载")
+            raise ValueError("Finish or cancel the current download first")
         self.error = self.notice = ""
         if op == "voice_set":
             language = req.get("language", self.options["language"])
             device = req.get("device", self.options["device"])
             if language not in ("auto", "zh", "en") or device not in ("cpu", "vulkan"):
-                raise ValueError("语音设置无效")
+                raise ValueError("Invalid Voice settings")
             if model == "cloud":
                 if not key:
-                    raise ValueError("请先单独配置 OpenAI API Key")
+                    raise ValueError("Configure a separate OpenAI API key first")
             elif model is not None:
                 await self.local(model)
             self.update(source=model or self.options["source"], language=language, device=device)
             return
         if model not in MODELS:
-            raise ValueError("只能管理内置列表中的模型")
+            raise ValueError("Only built-in models can be managed")
         path = self.path(model)
         if op == "voice_delete":
             if path.is_symlink():
-                raise ValueError("不能删除链接")
+                raise ValueError("Cannot delete symlinks")
             path.unlink(missing_ok=True)
             self.verified.pop(model, None)
             self.corrupt.pop(model, None)
-            self.notice = "已删除模型，录音不会自动转到云端"
+            self.notice = "Model deleted. Recordings do not switch to the cloud automatically."
         elif op == "voice_download":
             if not self.binary:
-                raise ValueError("请先安装包含 whisper-cli 的 2P 安装包")
+                raise ValueError("Install the 2P package that includes whisper-cli first")
             if self.installed(model):
-                raise ValueError("模型已存在，请直接启用或先删除")
+                raise ValueError("Model already exists. Enable it or delete it first.")
             self.cancel.clear()
             self.downloading, self.received = model, 0
             self.task = asyncio.create_task(self.download(model, path))
         else:
-            raise ValueError("未知语音操作")
+            raise ValueError("Unknown voice action")
 
     def transfer(self, model, path, output):
         size, checksum = MODELS[model]
         if shutil.disk_usage(path.parent).free < size + 8 * 1024 * 1024:
-            raise ValueError("可用存储空间不足")
+            raise ValueError("Not enough free storage")
         sha = hashlib.sha256()
         req = urllib.request.Request(ROOT + path.name, headers={"User-Agent": "2P-Decky/1"})
         with http_opener(ModelRedirect()).open(req, timeout=20) as data:
             if data.status != 200:
-                raise ValueError("下载响应不完整，请重试")
+                raise ValueError("Incomplete download response. Try again.")
             while not self.cancel.is_set():
                 block = data.read(256 * 1024)
                 if not block:
                     break
                 if self.received + len(block) > size:
-                    raise ValueError("模型大小异常，下载已停止")
+                    raise ValueError("Unexpected model size. Download stopped.")
                 output.write(block)
                 sha.update(block)
                 self.received += len(block)
         if not self.cancel.is_set() and (self.received != size or sha.hexdigest() != checksum):
-            raise ValueError("模型下载不完整或校验失败，请重试")
+            raise ValueError("Model download incomplete or checksum failed. Try again.")
 
     async def download(self, model, path):
         temp = None
@@ -198,20 +198,20 @@ class Voice:
                 self.verified.pop(model, None)
                 self.corrupt.pop(model, None)
                 self.update(source=model)
-                self.notice = "下载和校验完成，已启用本地转写"
+                self.notice = "Downloaded and verified. Local transcription is enabled."
         except ValueError as exc:
             self.error = str(exc)[:120]
         except Exception:
-            self.error = "下载失败，请检查网络及可用空间，或手动放入模型文件"
+            self.error = "Download failed. Check your network and free space, or add the model file manually."
         finally:
             if self.cancel.is_set():
-                self.notice, self.error = "已取消下载", ""
+                self.notice, self.error = "Download canceled", ""
             self.downloading = ""
             if temp:
                 try:
                     temp.unlink(missing_ok=True)
                 except OSError:
-                    self.error = "清理临时文件失败，请检查模型目录权限"
+                    self.error = "Could not clean up temporary files. Check model directory permissions."
 
     async def close(self):
         self.cancel.set()

@@ -72,83 +72,83 @@ export function Settings({ state, run, back, openVoice, openFolders }: {
   const connect = (id?: string) => run({op:"chatgpt_login", account:id});
   if (auth?.action) return <div className="pad">
     {auth.action === "login" ? <>
-      <b>等待 ChatGPT 授权</b>
-      <p>请在这台 Deck 的浏览器中登录，允许 2P 使用订阅。完成后重新打开侧栏。</p>
-      <p>若浏览器提示当前地区不受支持，请取消登录，核对 OpenAI 支持的国家和地区。</p>
-      <small>临时链接 5 分钟内有效，仅限本机使用。请勿分享。</small>
-      <Row><Button tone="login" click={() => openBrowser(auth.link)}>重新打开浏览器</Button></Row>
-      <Row><Button tone="subtle" click={() => setReveal(!reveal)}>{reveal ? "收起链接" : "查看本机登录链接"}</Button></Row>
+      <b>Waiting for ChatGPT authorization</b>
+      <p>Sign in using the browser on this Deck to let 2P use your ChatGPT plan. Reopen the sidebar to see the result.</p>
+      <p>If your browser says this region is not supported, cancel sign-in and check OpenAI's supported countries and regions.</p>
+      <small>This temporary link expires in 5 minutes and works only on this device. Do not share it.</small>
+      <Row><Button tone="login" click={() => openBrowser(auth.link)}>Reopen browser</Button></Row>
+      <Row><Button tone="subtle" click={() => setReveal(!reveal)}>{reveal ? "Collapse link" : "Show local sign-in link"}</Button></Row>
       {reveal && <div className="code">{auth.link}</div>}
-      <Row><Button click={() => run({op:"chatgpt_cancel"})}>取消登录</Button></Row>
-    </> : <b>{{verify:"正在验证 ChatGPT 账号…", models:"正在获取可用模型…", logout:"正在退出 ChatGPT…"}[auth.action]}</b>}
+      <Row><Button click={() => run({op:"chatgpt_cancel"})}>Cancel sign-in</Button></Row>
+    </> : <b>{{verify:"Checking ChatGPT account…", models:"Loading available models…", logout:"Signing out of ChatGPT…"}[auth.action]}</b>}
   </div>;
   if (plan && auth.welcome && account?.allowed) return <div role="dialog" className="pad">
-    <b>已授权使用 ChatGPT 订阅</b>
-    <p>选好模型并保存后，2P 的对话和开发请求将消耗你的订阅额度或已允许使用的点数。可以在 ChatGPT 设置里查看和限制用量。</p>
-    <Row><Button tone="active" click={() => run({op:"chatgpt_welcome"})}>知道了</Button></Row>
-    <Button tone="subtle" click={() => openBrowser()}>管理用量 ↗</Button>
+    <b>ChatGPT plan authorized</b>
+    <p>After you pick a model and save, Chat and Code requests in 2P use your ChatGPT plan allowance or any enabled credits. View and limit usage in ChatGPT settings.</p>
+    <Row><Button tone="active" click={() => run({op:"chatgpt_welcome"})}>Got it</Button></Row>
+    <Button tone="subtle" click={() => openBrowser()}>Manage usage ↗</Button>
   </div>;
   const save = () => run({op:"settings", provider, effort, autoScreen, workspace:project,
     ...(plan ? {account:account?.id, model:chosen?.id} : {key, base, model, forget})});
   return <>
-    <Row><Button click={back}>返回</Button>
-      <Button tone="active" disabled={plan && (!account?.allowed || !chosen)} click={save}>保存</Button></Row>
-    <div className="title">模型服务</div>
+    <Row><Button click={back}>Back</Button>
+      <Button tone="active" disabled={plan && (!account?.allowed || !chosen)} click={save}>Save</Button></Row>
+    <div className="title">Model provider</div>
     <Picker names={names} index={names.indexOf(provider)} change={i => choose(names[i])} />
     {plan ? <>
-      {account && <Picker names={accounts.map(a => a.label + (a.id === auth.active && a.allowed && state.provider === "ChatGPT" ? " · 当前" : ""))}
+      {account && <Picker names={accounts.map(a => a.label + (a.id === auth.active && a.allowed && state.provider === "ChatGPT" ? " · current" : ""))}
         index={accounts.indexOf(account)} change={i => {setSelected(accounts[i].id); setModel(""); setConfirm(false);}} />}
       {auth.notice && (!auth.focus || account?.id === auth.focus) && <div className="tag">{auth.notice}</div>}
       {account?.allowed ? <>
-        <div className="title">订阅模型</div>
+        <div className="title">Plan models</div>
         {chosen && <Picker names={models.map(m => m.name)} index={models.indexOf(chosen)} change={i => setModel(models[i].id)} />}
-        <Row><Button click={() => run({op:"chatgpt_models", account:account.id})}>刷新模型</Button>
-          <Button tone="subtle" click={() => openBrowser()}>管理用量 ↗</Button></Row>
-        <small>使用 ChatGPT 订阅，额度不足时停止。</small>
+        <Row><Button click={() => run({op:"chatgpt_models", account:account.id})}>Refresh models</Button>
+          <Button tone="subtle" click={() => openBrowser()}>Manage usage ↗</Button></Row>
+        <small>Uses your ChatGPT plan and stops when your allowance runs out.</small>
       </> : <div className="pad">
-        <b>使用 ChatGPT 订阅</b>
-        <p>在这台 Deck 上通过浏览器授权。对话和开发使用订阅额度，无需填写 API Key。</p>
-        <Row><Button tone="login" click={() => connect(account?.id)}>{account?.signed ? "授权使用订阅" : "使用 ChatGPT 继续"}</Button></Row>
-        <small>登录凭据仅保存在本机，未加密。</small>
+        <b>Use ChatGPT plan</b>
+        <p>Authorize in the browser on this Deck. Chat and Code use your ChatGPT plan allowance with no API key required.</p>
+        <Row><Button tone="login" click={() => connect(account?.id)}>{account?.signed ? "Authorize plan" : "Continue with ChatGPT"}</Button></Row>
+        <small>Sign-in credentials stay on this device and are unencrypted.</small>
       </div>}
       {account && <Row>
-        <Button click={() => connect()}>添加账号</Button>
-        {account.allowed && <Button click={() => connect(account.id)}>重新登录</Button>}
-        {account.signed && <Button click={() => setConfirm(true)}>退出账号</Button>}
+        <Button click={() => connect()}>Add account</Button>
+        {account.allowed && <Button click={() => connect(account.id)}>Sign in again</Button>}
+        {account.signed && <Button click={() => setConfirm(true)}>Sign out</Button>}
       </Row>}
-      {confirm && <div className="pad">退出会清除本机登录凭据，保留对应的历史。
-        <Row><Button click={() => setConfirm(false)}>取消</Button>
-          <Button tone="active" click={() => run({op:"chatgpt_logout", account:account.id})}>确认退出</Button></Row></div>}
-      {!account?.allowed && <Row><Button tone="subtle" click={() => choose("OpenAI")}>改用 OpenAI API Key</Button></Row>}
+      {confirm && <div className="pad">Signing out clears local credentials and keeps related history.
+        <Row><Button click={() => setConfirm(false)}>Cancel</Button>
+          <Button tone="active" click={() => run({op:"chatgpt_logout", account:account.id})}>Confirm sign-out</Button></Row></div>}
+      {!account?.allowed && <Row><Button tone="subtle" click={() => choose("OpenAI")}>Switch to OpenAI API key</Button></Row>}
 
     </> : <>
-    {provider === "OpenAI" && auth && <Row><Button tone="subtle" click={() => choose("ChatGPT")}>使用 ChatGPT 订阅</Button></Row>}
+    {provider === "OpenAI" && auth && <Row><Button tone="subtle" click={() => choose("ChatGPT")}>Use ChatGPT plan</Button></Row>}
     {provider === "Compatible" && <>
       <Entry hint="http://127.0.0.1:11434/v1" value={base} change={setBase} />
-      <div className="sub">OpenAI 兼容接口。地址变更后需重新填密钥。</div>
+      <div className="sub">OpenAI-compatible endpoint. Re-enter the key if you change the URL.</div>
     </>}
-    <Entry hint="模型 ID" value={model} change={setModel} />
-    <Entry hint={known ? "已保存 · 留空保留" : "API Key"} value={key} secret change={v => {setKey(v);setForget(false);}} />
-    {known && <Button tone="subtle" click={() => {setForget(!forget);setKey("");}}>{forget ? "保存后移除密钥 · 撤销" : "移除此服务的密钥"}</Button>}
-    <div className="sub">密钥保存在本机 2P 设置目录，未加密。</div>
+    <Entry hint="Model ID" value={model} change={setModel} />
+    <Entry hint={known ? "Saved · leave blank to keep" : "API key"} value={key} secret change={v => {setKey(v);setForget(false);}} />
+    {known && <Button tone="subtle" click={() => {setForget(!forget);setKey("");}}>{forget ? "Removes on save · Undo" : "Remove key for this provider"}</Button>}
+    <div className="sub">Keys are stored unencrypted in the local 2P settings folder.</div>
     </>}
     {provider !== "Claude" && (!plan || account?.allowed) && <>
-      <div className="title">推理强度</div>
+      <div className="title">Reasoning effort</div>
       <Row>{["", "low", "medium", "high"].map((value, i) =>
-        <Button key={i} tone={effort === value ? "active" : ""} click={() => setEffort(value)}>{["默认", "低", "中", "高"][i]}</Button>)}</Row>
-      <small>推理强度需模型支持。遇到兼容问题请选择默认。</small>
+        <Button key={i} tone={effort === value ? "active" : ""} click={() => setEffort(value)}>{["Default", "Low", "Medium", "High"][i]}</Button>)}</Row>
+      <small>The model must support reasoning effort. Choose Default if you hit compatibility issues.</small>
     </>}
-    <div className="title">游戏画面</div>
-    <Row><Button tone={autoScreen ? "active" : ""} click={() => setAutoScreen(true)}>自动读取</Button>
-      <Button tone={autoScreen ? "" : "active"} click={() => setAutoScreen(false)}>关闭</Button></Row>
-    <small>问当前游戏时，2P 可将一帧画面发给所选模型。已选本地截图时只发选中的图片。保存后生效。</small>
-    <Row><Button tone="subtle" click={openVoice}>语音设置</Button></Row>
-    <div className="title">开发项目</div>
-    <div className="folderPath" dir="ltr">{project ? "~/" + project : "尚未选择项目"}</div>
+    <div className="title">Game screen</div>
+    <Row><Button tone={autoScreen ? "active" : ""} click={() => setAutoScreen(true)}>Auto</Button>
+      <Button tone={autoScreen ? "" : "active"} click={() => setAutoScreen(false)}>Off</Button></Row>
+    <small>When you ask about the current game, 2P can send one frame to the selected model. If you attach screenshots, only those images are sent. Save to apply.</small>
+    <Row><Button tone="subtle" click={openVoice}>Voice settings</Button></Row>
+    <div className="title">Code project</div>
+    <div className="folderPath" dir="ltr">{project ? "~/" + project : "No project selected"}</div>
     <Row>
-      <Button click={() => openFolders(project, setProject)}>{project ? "更换文件夹" : "选择文件夹"}</Button>
-      {project && <Button tone="subtle" click={() => setProject("")}>清除选择</Button>}
+      <Button click={() => openFolders(project, setProject)}>{project ? "Change folder" : "Select folder"}</Button>
+      {project && <Button tone="subtle" click={() => setProject("")}>Clear</Button>}
     </Row>
-    <div className="sub">保存后生效。开发模式会将项目指令、读取的源码和工具结果发给所选服务。命令以当前用户运行，可访问整个主机。</div>
+    <div className="sub">Save to apply. Code mode sends project instructions, source files it reads, and tool output to the selected provider. Commands run as your current user with full host access.</div>
   </>;
 }

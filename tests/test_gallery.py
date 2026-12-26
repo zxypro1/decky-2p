@@ -72,7 +72,7 @@ class Screenshots(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(images, expected)
         self.assertLess(system.index("旧游戏"), system.index("新游戏"))
         self.assertIn("running game (metadata): null", system)
-        self.assertEqual(history[-1]["content"], "请描述这些截图")
+        self.assertEqual(history[-1]["content"], "Describe these screenshots")
         self.assertNotIn("data:image", str(self.agent.snapshot()))
         self.assertNotIn("data:image", self.agent.journal.path.read_text())
         self.assertIn("error", await self.call("send", attachment=token))

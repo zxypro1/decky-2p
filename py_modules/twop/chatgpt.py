@@ -23,9 +23,9 @@ class Failure(ValueError):
 
 
 def fetch(url, form=None, bearer=None):
-    step = {oidc.TOKEN: "续期" if form and form.get("grant_type") == "refresh_token" else "兑换授权码",
-            oidc.ISSUER + "/.well-known/jwks.json": "获取签名公钥",
-            oidc.API + "/models": "获取模型列表"}.get(url, "账号请求")
+    step = {oidc.TOKEN: "token refresh" if form and form.get("grant_type") == "refresh_token" else "code exchange",
+            oidc.ISSUER + "/.well-known/jwks.json": "signing key fetch",
+            oidc.API + "/models": "model list fetch"}.get(url, "account request")
     headers = {"Accept": "application/json"}
     if bearer:
         headers["Authorization"] = "Bearer " + bearer
@@ -50,16 +50,16 @@ def fetch(url, form=None, bearer=None):
                 pass
         if exc.code == 403 and code == "unsupported_country_region_territory":
             raise Failure(oidc.REGION_ERROR, code) from None
-        raise Failure(f"ChatGPT {step}失败 · HTTP {exc.code}", str(code)) from None
+        raise Failure(f"ChatGPT {step} failed · HTTP {exc.code}", str(code)) from None
     except OSError as exc:
         cause = getattr(exc, "reason", exc)
         if isinstance(cause, ssl.SSLCertVerificationError):
-            raise Failure(f"ChatGPT {step}失败 · TLS 证书验证失败，请检查系统时间和证书") from None
+            raise Failure(f"ChatGPT {step} failed · TLS verification failed. Check system time and certificates.") from None
         if isinstance(cause, TimeoutError):
-            raise Failure(f"ChatGPT {step}超时，请检查网络") from None
-        raise Failure(f"ChatGPT {step}失败 · 无法连接服务，请检查网络") from None
+            raise Failure(f"ChatGPT {step} timed out. Check your network.") from None
+        raise Failure(f"ChatGPT {step} failed · Could not connect. Check your network.") from None
     except ValueError:
-        raise Failure(f"ChatGPT {step}失败 · 服务响应格式无效") from None
+        raise Failure(f"ChatGPT {step} failed · Invalid response format.") from None
 
 
 def grant(form, old, nonce=None):
@@ -73,7 +73,7 @@ def grant(form, old, nonce=None):
         keys = fetch(oidc.ISSUER + "/.well-known/jwks.json")["keys"]
         claims = oidc.verify(data["id_token"], keys, client, nonce)
         if old and old["sub"] != claims["sub"]:
-            raise Failure("登录账号和原账号不一致，请选择添加账号")
+            raise Failure("Signed-in account does not match the current one. Choose Add account.")
         record.update(sub=claims["sub"], email=claims.get("email") or old.get("email", ""),
                       id_token=data["id_token"])
     if "openid" in scopes and not {oidc.PLAN, "resource.invoke"} <= set(scopes):
@@ -83,11 +83,11 @@ def grant(form, old, nonce=None):
         return record
     if (data.get("token_type", "").lower() != "bearer" or not data.get("access_token")
             or not 0 < data["expires_in"] <= 86400 or "openid" not in scopes):
-        raise Failure("ChatGPT 登录凭据不完整，请重新登录")
+        raise Failure("Incomplete ChatGPT credentials. Sign in again.")
     record.update(access_token=data["access_token"], refresh_token=data.get("refresh_token"),
                   expires=time.time() + data["expires_in"])
     if permitted(record) and not record["refresh_token"]:
-        raise Failure("ChatGPT 未返回续期凭据，请重新授权")
+        raise Failure("ChatGPT did not return a refresh token. Authorize again.")
     return record
 
 
@@ -131,7 +131,7 @@ class Accounts:
         accounts = []
         for i, (ident, r) in enumerate(self.records.items(), 1):
             email = r["email"]
-            label = f"账号 {i}" + (" · " + email[:2] + "…@" + email.split("@")[-1] if "@" in email else "")
+            label = f"Account {i}" + (" · " + email[:2] + "…@" + email.split("@")[-1] if "@" in email else "")
             accounts.append(dict(id=ident, label=label, signed=bool(r.get("id_token")),
                                  allowed=permitted(r), models=r.get("models", [])))
         return dict(accounts=accounts, active=active, action=self.action, link=self.link,
@@ -140,9 +140,9 @@ class Accounts:
     def check(self, ident, model=None):
         record = self.records.get(ident, {})
         if not permitted(record):
-            raise ValueError("请在设置中登录 ChatGPT 并授权使用订阅")
+            raise oidc.LoginError("Sign in to ChatGPT in Settings and allow access to your ChatGPT plan")
         if model is not None and model not in [m["id"] for m in record.get("models", [])]:
-            raise ValueError("请从此 ChatGPT 账号的可用模型中选择")
+            raise ValueError("Choose an available model for this ChatGPT account")
         return record
 
     async def renew(self, ident, r):
@@ -155,7 +155,7 @@ class Accounts:
                 raise
             revoked(r)
             save(self.file, self.data)
-            raise Failure("ChatGPT 会话已失效，请在设置中重新登录") from None
+            raise Failure("ChatGPT session expired. Sign in again in Settings.") from None
         save(self.file, self.data)
 
     async def token(self, ident):
@@ -175,10 +175,10 @@ class Accounts:
         if op == "cancel" and self.action == "login" and self.link:
             self.login.close()
             await asyncio.gather(self.task, return_exceptions=True)
-            self.notice = "已取消登录"
+            self.notice = "Sign-in canceled"
             return
         if self.action:
-            raise ValueError("请先完成当前账号操作")
+            raise ValueError("Finish the current account action first")
         if op == "dismiss":
             self.focus, self.notice = None, ""
             return
@@ -187,7 +187,7 @@ class Accounts:
             save(self.file, self.data)
             return
         if op not in ("login", "models", "logout") or (ident not in self.records and (op != "login" or ident)):
-            raise ValueError("账号操作无效")
+            raise ValueError("Invalid account action")
         if op == "login":
             save(self.file, self.data)
             login = oidc.Login()
@@ -205,14 +205,14 @@ class Accounts:
                 finally:
                     revoked(r)
                     save(self.file, self.data)
-                self.notice = "已退出 ChatGPT" if ok else "已清除本机凭据。未确认远端撤销，请在 ChatGPT 设置中断开连接。"
+                self.notice = "Signed out of ChatGPT" if ok else "Local credentials cleared. Remote revocation is unconfirmed. Disconnect in ChatGPT settings."
                 return
             if op == "login":
                 form = await self.login.wait(r)
                 self.link = ""
                 self.action = "verify"
                 if not ident and any(row["client_id"] == form["client_id"] for row in self.records.values()):
-                    raise Failure("此账号已注册，请从列表中选择它")
+                    raise Failure("This account is already added. Select it from the list.")
                 r = await asyncio.to_thread(grant, form, r, self.login.nonce)
                 ident = self.focus = ident or uuid4().hex
                 r.pop("models", None)
@@ -221,7 +221,7 @@ class Accounts:
                     self.data.setdefault("welcome", True)
                 save(self.file, self.data)
                 if not permitted(r):
-                    self.notice = "已登录，尚未允许 2P 使用订阅。可重新授权或选择 OpenAI API Key。"
+                    self.notice = "Signed in. 2P cannot use your ChatGPT plan yet. Authorize again or choose OpenAI API key."
                     return
             self.action = "models"
             token = await self.token(ident)
@@ -229,18 +229,18 @@ class Accounts:
             models = [dict(id=m["slug"], name=m.get("display_name") or m["slug"]) for m in catalog["models"]
                       if m.get("visibility") == "list" and m.get("slug")]
             if not models:
-                raise Failure("此账号暂时没有可用模型，请检查工作区和订阅权限")
+                raise Failure("No models are available for this account. Check your workspace and ChatGPT plan permissions.")
             self.records[ident]["models"] = models
             save(self.file, self.data)
-            self.notice = "选择模型后点「保存」启用" if op == "login" else "模型列表已更新"
+            self.notice = "Choose a model, then select Save to enable" if op == "login" else "Model list updated"
         except asyncio.TimeoutError:
-            self.notice = "登录已超时，请再次发起登录"
-        except Failure as exc:
+            self.notice = "Sign-in timed out. Start sign-in again."
+        except (Failure, oidc.LoginError) as exc:
             self.notice = str(exc)
-        except ValueError as exc:
-            self.notice = str(exc) if str(exc).startswith(("验证 ChatGPT", "无法验证", "ChatGPT", "请在设置")) else "登录响应无效，请重新授权"
+        except ValueError:
+            self.notice = "Invalid sign-in response. Authorize again."
         except Exception:
-            self.notice = "无法完成账号操作，请检查网络和本机设置目录"
+            self.notice = "Account action failed. Check your network and local settings directory."
         finally:
             self.login = None
             self.action = self.link = ""

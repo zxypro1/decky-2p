@@ -30,7 +30,7 @@ class Journal:
                         node = json.loads(line)
                     except ValueError:
                         if line.endswith(b"\n"):
-                            raise ValueError("会话文件有损坏，请先备份")
+                            raise ValueError("Session file is corrupted. Back it up first.")
                         journal.truncate(journal.tell() - len(line))
                         break
                     if not line.endswith(b"\n"):
@@ -39,7 +39,7 @@ class Journal:
 
     def select(self, head, scope):
         if head is not None and (head not in self.nodes or self.nodes[head]["scope"] != scope):
-            raise ValueError("请先切换到对应的模式、模型服务和项目")
+            raise ValueError("Switch to the matching mode, provider, and project first")
         self.head = head
 
     def append(self, scope, messages, **meta):
@@ -70,13 +70,13 @@ class Journal:
             m = n["messages"][-1]
             if m["role"] != "tool":
                 rows.append(dict(id=n["id"], parent=n["parent"], time=n["time"],
-                                 text=("你 · " if m["role"] == "user" else "2P · ") + m["content"][:65],
+                                 text=("You · " if m["role"] == "user" else "2P · ") + m["content"][:65],
                                  summary=n.get("summary", False)))
         return rows
 
     def export(self, home):
         if not self.head:
-            raise ValueError("当前会话为空")
+            raise ValueError("This chat is empty")
         directory = home / "Documents" / "2P"
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = directory / f"2P-{self.head}-{uuid4().hex[:5]}.md"

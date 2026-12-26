@@ -10,9 +10,9 @@ from .service import Service
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rpc", action="store_true", help="NDJSON stdin and stdout")
+    parser.add_argument("--rpc", action="store_true", help="NDJSON over stdin and stdout")
     parser.add_argument("--state", type=Path, default=Path.home() / ".local/share/2p-cli")
-    parser.add_argument("--project", type=Path, help="explicit project under HOME")
+    parser.add_argument("--project", type=Path, help="Explicit project path under HOME")
     parser.add_argument("--provider")
     parser.add_argument("--model")
     parser.add_argument("--base")

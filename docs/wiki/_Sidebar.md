@@ -1,0 +1,8 @@
+- [Home](Home.md) · [首页](Home-zh-CN.md)
+- [Getting started](Getting-started.md) · [开始使用](Getting-started-zh-CN.md)
+- [Chat and controls](Chat-and-controls.md) · [对话与操作](Chat-and-controls-zh-CN.md)
+- [Game screen and screenshots](Game-screen-and-screenshots.md) · [游戏画面与本地截图](Game-screen-and-screenshots-zh-CN.md)
+- [Voice input](Voice-input.md) · [语音输入](Voice-input-zh-CN.md)
+- [Coding on Deck](Coding-on-Deck.md) · [在 Deck 上开发](Coding-on-Deck-zh-CN.md)
+- [Privacy and data](Privacy-and-data.md) · [隐私与数据](Privacy-and-data-zh-CN.md)
+- [Troubleshooting](Troubleshooting.md) · [故障排查](Troubleshooting-zh-CN.md)
